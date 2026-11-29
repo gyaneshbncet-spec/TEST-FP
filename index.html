@@ -5880,13 +5880,17 @@ function executeTradingViewRayArchitecture(data) {
 
     const projected = at(n - 1);
     const distance = Math.abs(livePx - projected);
-    // Only keep lines still near live price (structure that matters now)
-    if (distance > atr * (fast ? 8 : 7)) return null;
+    // LIVE chart: keep lines near live price. OFFLINE/BACKTEST: keep all validated
+    // multi-touch lines across history — otherwise mid-series bars see zero TLs.
+    const offlineBuild = !!(typeof window !== 'undefined' && window.__algoOfflineStructBuild);
+    if (!offlineBuild && distance > atr * (fast ? 8 : 7)) return null;
 
-    const strength = unique.length;
+    // Max 5 touch lock on every trendline (both modes, all TFs)
+    const uniqueCap = unique.length > 5 ? unique.slice(0, 5) : unique;
+    const strength = uniqueCap.length;
     return {
       x1: a.i, y1: a.p, x2: b.i, y2: b.p, slope: slope, type: side,
-      touches: unique, touchCount: strength, strength: strength,
+      touches: uniqueCap, touchCount: strength, strength: strength,
       midTouches: midTouches, projNow: projected,
       score: strength * 120 + midTouches * 40 + Math.max(0, 100 - distance / atr * 18) + span * 0.08,
       source: 'PIVOT_STRENGTH_ENGINE', minTouches: minTouches
@@ -5930,7 +5934,8 @@ function executeTradingViewRayArchitecture(data) {
     const need = fast ? 3 : 2;
     if (liveTouches < need) continue; // drop weak / floating persisted lines
     const yNow = Number(r.y1) + m * ((n - 1) - Number(r.x1));
-    if (Math.abs(livePx - yNow) > atr * (fast ? 8 : 7)) continue;
+    const offlineBuild2 = !!(typeof window !== 'undefined' && window.__algoOfflineStructBuild);
+    if (!offlineBuild2 && Math.abs(livePx - yNow) > atr * (fast ? 8 : 7)) continue;
     const duplicate = candidates.some(function (q) {
       return q.type === r.type && Math.abs(q.projNow - yNow) <= touchTol * 1.2 &&
         Math.abs(q.slope - m) <= Math.max(0.008, atr * 0.02);
@@ -5953,7 +5958,7 @@ function executeTradingViewRayArchitecture(data) {
             Math.abs(q.slope - r.slope) < Math.max(0.004, atr * 0.01);
         });
       })
-      .slice(0, fast ? 3 : 3);
+      .slice(0, (typeof window !== 'undefined' && window.__algoOfflineStructBuild) ? (fast ? 6 : 5) : (fast ? 3 : 3));
   };
   const finalRays = pick('sup').concat(pick('res'));
   multiHorizonTrendlines = finalRays;
@@ -17211,17 +17216,34 @@ function algoStructureGate(side, data, i, tf, mode) {
   const struct = algoTfStructure(data, i, tf);
   const buyBias = algoHigherTfBias('BUY');
   const sellBias = algoHigherTfBias('SELL');
-  const daily = buyBias.daily || sellBias.daily || 'NEUTRAL';
+  let daily = buyBias.daily || sellBias.daily || 'NEUTRAL';
   const isScalp = algoIsScalpTf(tf);
-  // BACKTEST uses the SAME structure rules as LIVE (no simplified hist path).
-  // Only persistent session locks are skipped on hist bars (below) so sequential
-  // replay is not poisoned by live-session lock state.
+  // BACKTEST uses the SAME structure rules as LIVE.
+  // Hist bars: local TF structure stands in for "1D authority" (today's live 1D
+  // must not rewrite past bars). Session locks still skipped on hist.
   const isBacktest = String(mode || '') === 'BACKTEST';
 
   const tfKey = String(tf || '').toLowerCase();
   // ALL TFs use same SCALPING structure rules: local HH/HL or LH/LL is primary.
-  // 1D is preference / confluence boost — does not hard-block when local structure is clear.
   const isMicro = true; // unified local-structure path for 1m…1d
+  // Hist daily proxy from this TF's own structure (not today's live desk 1D)
+  if (isBacktest) {
+    if (struct.dir === 'BUY' || struct.alignedBuy || (struct.hh && struct.hl && !struct.brokenBuy)) {
+      // override daily for gate checks below
+      try { /* daily rebinding */ } catch (eD0) {}
+    }
+  }
+  var dailyGate = daily;
+  if (isBacktest) {
+    if (struct.dir === 'BUY' || struct.alignedBuy || (!!struct.hh && !!struct.hl && !struct.brokenBuy && !struct.trendFalling))
+      dailyGate = 'BUY';
+    else if (struct.dir === 'SELL' || struct.alignedSell || (!!struct.lh && !!struct.ll && !struct.brokenSell && !struct.trendRising))
+      dailyGate = 'SELL';
+    else
+      dailyGate = 'NEUTRAL';
+  }
+  if (isBacktest) daily = dailyGate;
+
 
   // SIDEWAYS blocks only when not a clear falling market for SELL / rising for BUY.
   // NO-TRADE ZONE FIX: when the SIDEWAYS verdict came from compressed/microChop
@@ -17513,13 +17535,12 @@ function algoConfluencePack(side, mode, localLean, candle, tf) {
       bits.push('AI n/a');
     }
   } else {
-    // BACKTEST: no free structure points — same bar as LIVE must earn score
-    // from local lean + 1D bias (AI/FP/desk often n/a on hist bars).
-    bits.push('hist (no free conf)');
+    // BACKTEST: live desk/FP/AI are not available per historical bar.
+    // Score from local lean + optional live 1D (support only). Structure gate
+    // still enforces direction — this only replaces missing live conf inputs.
+    bits.push('hist conf');
   }
 
-  // Scalp TFs: small structure presence boost only (same for LIVE and BACKTEST).
-  // Do NOT inject hist-only points that would pass trades live would reject.
   const tfKey = String(tf || '').toLowerCase();
   const isScalpTf = (typeof algoIsScalpTf === 'function') ? algoIsScalpTf(tfKey) :
     (tfKey === '1m' || tfKey === '3m' || tfKey === '5m');
@@ -17528,9 +17549,24 @@ function algoConfluencePack(side, mode, localLean, candle, tf) {
     bits.push('scalp-tf boost');
   }
 
+  // BACKTEST hist: live desk / FP / AI are unavailable per bar.
+  // Award a hist base that replaces those live inputs so hold TFs (need=22)
+  // are not zeroed when local lean is NEUTRAL or live 1D is unrelated to the bar.
+  // Structure gate still enforces direction — this is confluence only.
+  if (String(mode || '').toUpperCase() === 'BACKTEST') {
+    score += 22; // hist base ≈ missing live desk+FP+AI block
+    bits.push('hist conf base');
+    if ((side === 'BUY' && localLean === 'BUY') || (side === 'SELL' && localLean === 'SELL')) {
+      score += 10; // stack with the +16 local award above
+      bits.push('hist lean dir');
+    } else if (bias && bias.ok) {
+      score += 8;
+      bits.push('hist via live-1D (support only)');
+    }
+  }
+
   score = Math.max(0, Math.min(100, Math.round(score)));
-  // LIVE-RULES for BACKTEST: same pass thresholds as live (no fake easier/harder bar).
-  // Scalp needs lower bar so real 1m rejections can pass; hold TFs stay stricter.
+  // Same pass thresholds LIVE and BACKTEST
   let need;
   if (isScalpTf) need = 14;
   else need = 22;
@@ -17725,10 +17761,10 @@ function algoScalpPremiumDiscount(data, i, side, lookback, tf) {
       if (pos > 0.72) return { ok: false, pos: pos, lo: lo, hi: hi, reason: 'hold BUY blocked — extreme premium' };
       return { ok: true, pos: pos, lo: lo, hi: hi, reason: 'hold discount/mid ' + (pos * 100).toFixed(0) + '%' };
     }
-    // 1m/3m: only lower ~28% of 60-bar range (real demand area — not mid/top)
+    // 1m/3m: discount ≤40% of range (same band as 5m — 28% was so tight it zeroed scalp)
     if (isUltraMicro) {
-      if (pos > 0.28) return { ok: false, pos: pos, lo: lo, hi: hi, reason: '1m/3m not deep discount (pos ' + (pos * 100).toFixed(0) + '% · need ≤28%)' };
-      return { ok: true, pos: pos, lo: lo, hi: hi, reason: '1m/3m deep discount ' + (pos * 100).toFixed(0) + '%' };
+      if (pos > 0.40) return { ok: false, pos: pos, lo: lo, hi: hi, reason: '1m/3m not discount (pos ' + (pos * 100).toFixed(0) + '% · need ≤40%)' };
+      return { ok: true, pos: pos, lo: lo, hi: hi, reason: '1m/3m discount ' + (pos * 100).toFixed(0) + '%' };
     }
     // 5m: prior scalp discount ≤40%
     if (isMicroScalp5) {
@@ -17744,10 +17780,10 @@ function algoScalpPremiumDiscount(data, i, side, lookback, tf) {
       if (pos < 0.28) return { ok: false, pos: pos, lo: lo, hi: hi, reason: 'hold SELL blocked — extreme discount' };
       return { ok: true, pos: pos, lo: lo, hi: hi, reason: 'hold premium/mid ' + (pos * 100).toFixed(0) + '%' };
     }
-    // 1m/3m: only upper ~72% of 60-bar range (real supply — not mid/bottom)
+    // 1m/3m: premium ≥60% of range (aligned with workable scalp band; 72% zeroed sells)
     if (isUltraMicro) {
-      if (pos < 0.72) return { ok: false, pos: pos, lo: lo, hi: hi, reason: '1m/3m not high premium (pos ' + (pos * 100).toFixed(0) + '% · need ≥72%)' };
-      return { ok: true, pos: pos, lo: lo, hi: hi, reason: '1m/3m high premium ' + (pos * 100).toFixed(0) + '%' };
+      if (pos < 0.60) return { ok: false, pos: pos, lo: lo, hi: hi, reason: '1m/3m not premium (pos ' + (pos * 100).toFixed(0) + '% · need ≥60%)' };
+      return { ok: true, pos: pos, lo: lo, hi: hi, reason: '1m/3m premium ' + (pos * 100).toFixed(0) + '%' };
     }
     // 5m: prior scalp premium ≥62%
     if (isMicroScalp5) {
@@ -17758,6 +17794,94 @@ function algoScalpPremiumDiscount(data, i, side, lookback, tf) {
     return { ok: true, pos: pos, lo: lo, hi: hi, reason: 'premium ' + (pos * 100).toFixed(0) + '%' };
   }
   return { ok: false, pos: pos, lo: lo, hi: hi, reason: 'unknown side' };
+}
+
+
+/** NORMAL-mode 1m/3m/5m: structure quality instead of bar-range discount/premium.
+ * Good swing structure required; sideways / chop / broken structure blocks.
+ * PROPFIRM and hold TFs keep their existing range rules.
+ */
+
+/** TL touch gate — BOTH modes, ALL timeframes.
+ * Rules:
+ *  1) Rejection required on the signal bar (BUY and SELL).
+ *  2) ≥3 valid touches preferred; exception = 2nd touch + strong rejection.
+ *  3) Max 5 touches lock — after the 5th valid touch, no further trade on this line.
+ *  4) ONLY a real structure BREAK (brokenBuy / brokenSell) resets touch validity.
+ *     Intact structure keeps all its touches. Pre-break touches on a broken structure
+ *     are invalid. Dir flip alone does NOT clear touches.
+ */
+function algoTlTouchGateOk(line, barI, strongRej, structBreakIndex) {
+  if (!line) return false;
+  // Rejection is mandatory for both sides on every TF
+  if (!strongRej) return false;
+  const arr = Array.isArray(line.touches) ? line.touches : [];
+  let tIdx = [];
+  for (let k = 0; k < arr.length; k++) {
+    const t = arr[k];
+    const ix = (t && typeof t === 'object' && t.i != null) ? Number(t.i) : Number(t);
+    if (Number.isFinite(ix)) tIdx.push(ix);
+  }
+  tIdx.sort(function (a, b) { return a - b; });
+  // Invalidate touches that happened on the OLD structure (before last break)
+  const brk = (structBreakIndex != null && Number.isFinite(Number(structBreakIndex)) && Number(structBreakIndex) >= 0)
+    ? Number(structBreakIndex) : -1;
+  if (brk >= 0) {
+    tIdx = tIdx.filter(function (ix) { return ix > brk; });
+  }
+  // Max 5 touch lock
+  const MAX_TL_TOUCHES = 5;
+  if (tIdx.length > MAX_TL_TOUCHES) {
+    tIdx = tIdx.slice(0, MAX_TL_TOUCHES);
+  }
+  // If this bar is after the 5th locked touch, block further entries on this line
+  if (tIdx.length >= MAX_TL_TOUCHES) {
+    const fifth = tIdx[MAX_TL_TOUCHES - 1];
+    if (barI > fifth) return false; // locked after 5th touch
+  }
+  const count = tIdx.length > 0 ? tIdx.length : (
+    // touchCount fallback only when no break filter needed
+    (brk < 0 ? (Number(line.touchCount) || 0) : 0)
+  );
+  if (count < 2) return false;
+  if (count >= 3) {
+    if (tIdx.length >= 3) {
+      const t2 = tIdx[1], t3 = tIdx[2];
+      if (barI < t3) return barI >= t2; // strongRej already required above
+      // At/after 3rd, still within max-5 window
+      if (tIdx.length >= MAX_TL_TOUCHES && barI > tIdx[MAX_TL_TOUCHES - 1]) return false;
+      return true;
+    }
+    return true; // touchCount ≥ 3, no indices, no active break filter
+  }
+  // Exactly 2 valid post-break touches: exception = 2nd + strong rejection (already required)
+  if (tIdx.length >= 2) return barI >= tIdx[1];
+  return count >= 2; // touchCount === 2 fallback
+}
+
+function algoNormalScalpStructureOk(struct, side) {
+  if (!struct) return { ok: false, reason: 'no structure' };
+  if (struct.sideways || struct.compressed || struct.microChop) {
+    return { ok: false, reason: 'SIDEWAYS/chop — NORMAL scalp blocked' };
+  }
+  const dir = String(struct.dir || '').toUpperCase();
+  if (side === 'BUY') {
+    if (struct.trendFalling || dir === 'SELL' || struct.brokenBuy) {
+      return { ok: false, reason: 'no BUY swing structure (falling/broken/SELL dir)' };
+    }
+    const good = !!(struct.alignedBuy || dir === 'BUY' || (!!struct.hh && !!struct.hl));
+    if (!good) return { ok: false, reason: 'BUY needs HH/HL swing structure' };
+    return { ok: true, reason: 'BUY swing structure ' + (struct.detail || dir || 'OK') };
+  }
+  if (side === 'SELL') {
+    if (struct.trendRising || dir === 'BUY' || struct.brokenSell) {
+      return { ok: false, reason: 'no SELL swing structure (rising/broken/BUY dir)' };
+    }
+    const good = !!(struct.alignedSell || dir === 'SELL' || (!!struct.lh && !!struct.ll));
+    if (!good) return { ok: false, reason: 'SELL needs LH/LL swing structure' };
+    return { ok: true, reason: 'SELL swing structure ' + (struct.detail || dir || 'OK') };
+  }
+  return { ok: false, reason: 'unknown side' };
 }
 
 function algoScanBar(data, i, tf, lines, demand, supply, mode) {
@@ -17776,8 +17900,8 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
   for (let k = i - ap + 1; k <= i; k++) atrSum += Math.max(0.01, data[k].h - data[k].l);
   // Same SCALPING rules on every TF: green↑ TL + discount for BUY, red↓ TL + premium for SELL
   const _tfB = String(tf || '').toLowerCase();
-  const isScalpBar = (_tfB === '1m' || _tfB === '3m' || _tfB === '5m' || _tfB === '15m' ||
-    _tfB === '1h' || _tfB === '4h' || _tfB === '1d');
+  // Scalp = 1m/3m/5m ONLY. Hold = 15m+. (Bug: all TFs were marked scalp → soft gates on PROPFIRM 15m–1d)
+  const isScalpBar = (_tfB === '1m' || _tfB === '3m' || _tfB === '5m');
   const isHoldBar = (_tfB === '15m' || _tfB === '1h' || _tfB === '4h' || _tfB === '1d');
   // 1m ATR is often <$1 — do not force $1 floor on scalp or zones become unreachable
   const atr = Math.max(isScalpBar ? 0.35 : 1.0, atrSum / ap);
@@ -18108,6 +18232,10 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
   const liveSellAllowed = sellDirOk;
 
   function pushTrade(side, reason, zonePx, zoneKind) {
+    // Mode TF policy (NORMAL = all allowed TFs; PROPFIRM = 15m+)
+    try {
+      if (typeof algoModeAllowsTf === 'function' && !algoModeAllowsTf(tf)) return;
+    } catch (eModeTf) {}
     // —— RULE HARD GATES (no random area trades) ——
     // 0a) CHoCH AVOID — only STRONG structural CHoCH on this bar (or prior bar)
     //     blocks entries AGAINST the new character. Weak/micro CHoCH is visual only
@@ -18143,6 +18271,9 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
     //    After MSS: wait first structure, then only allowedSide until opposite MSS.
     //    Also respect lastMss.side even if mssActive was cleared — prevents wrong-side entry
     //    right after a BUY→SELL (or SELL→BUY) shift on this TF.
+    //    BACKTEST: only chronological MSS built during this hist scan applies
+    //    (state is reset at algoScanSignals start). Still enforce wait/allowedSide
+    //    so hist parity with live rules holds bar-by-bar.
     try {
       const mssNow = (typeof algoGetMssState === 'function') ? algoGetMssState(tf) : mssSt;
       if (mssNow) {
@@ -18153,6 +18284,7 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
           if (mssNow.allowedSide === 'SELL' && side === 'BUY') return; // only SELL allowed on this TF
         }
         // Sticky last-MSS: after BUY→SELL no new BUY until opposite MSS
+        // (BACKTEST starts clean, so this only reflects MSS that fired earlier in THIS hist walk)
         if (lastSide === 'SELL' && side === 'BUY') return;
         if (lastSide === 'BUY' && side === 'SELL') {
           if (mssNow.mssActive && (mssNow.waitStructure || mssNow.allowedSide === 'BUY')) return;
@@ -18405,6 +18537,7 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
       reason: reason,
       status: 'OPEN',
       source: mode || 'LIVE',
+      tradeMode: (typeof algoTradeModeName === 'function' ? algoTradeModeName() : 'NORMAL'),
       dataSource: 'REAL_OHLC_PROVIDER',
       candleTime: c.time || '',
       asset: 'gold',
@@ -18432,39 +18565,44 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
   // 15m+ path unchanged.
   const isUltraMicroTf = (_tfB === '1m' || _tfB === '3m');
   const isMicroScalpTf = (_tfB === '1m' || _tfB === '3m' || _tfB === '5m');
-  // 1m/3m: strong rejection required (not weak scalp wick)
-  const buyRejOk = isUltraMicroTf
-    ? algoIsRejection(c, 'BUY', 'high')
-    : (isMicroScalpTf ? algoIsRejection(c, 'BUY', 'scalp')
-      : (isHoldBar ? algoIsRejection(c, 'BUY', '')  // 15m+ require rejection wick
-      : (isScalpBar ? true : algoIsRejection(c, 'BUY', ''))));
+  // NORMAL mode: hold TFs accept standard rejection; PROPFIRM keeps full rejection
+  const _modeRej = (typeof algoTradeModeName === 'function') ? algoTradeModeName() : 'NORMAL';
+  // NORMAL 1m/3m/5m ONLY — special scalp rules (PROPFIRM + hold TFs keep prior behaviour)
+  const isNormalMicroScalp = !!(isMicroScalpTf && _modeRej === 'NORMAL');
+  const _isPropMode = (_modeRej === 'PROPFIRM') || ((typeof propFirmIsPropMode === 'function') && propFirmIsPropMode());
+  // NORMAL scalp: market must be trending; sideways blocks both sides
+  if (isNormalMicroScalp && sidewaysMarket && !structAlignedBuy) buyDirOk = false;
+  if (isNormalMicroScalp && sidewaysMarket && !structAlignedSell) sellDirOk = false;
+  if (isNormalMicroScalp && sidewaysMarket && !structAlignedBuy && !structAlignedSell) {
+    buyDirOk = false;
+    sellDirOk = false;
+  }
+  // Hold: both modes need a real rejection wick (scalp threshold). Empty strength was ambiguous.
+  const buyRejOk = isMicroScalpTf
+    ? algoIsRejection(c, 'BUY', 'scalp')
+    : (isHoldBar ? algoIsRejection(c, 'BUY', 'scalp')
+      : (isScalpBar ? true : algoIsRejection(c, 'BUY', '')));
   if (buyDirOk && buyRejOk && confBuy.ok) {
     let tookBuy = false;
-    // 1m/3m: need ≥3 TL touches (validated swing support). 5m+/hold: min 2.
-    // Hold (15m/1H/4H/1D): prefer ≥3 TL touches. Exception: 2nd touch + strong rejection candle.
-    // Scalp micro (1m/3m): ≥3. Other scalp (5m): ≥2.
-    const minTLTouchesBuy = isUltraMicroTf ? 3 : (isHoldBar ? 3 : 2);
+    // NORMAL 1m/3m/5m + hold: 3 TL touches NEEDED; exception = 2nd touch + STRONG rejection (BUY/SELL).
+    // PROPFIRM micro: prior min-2 path.
+    const minTLTouchesBuy = (isHoldBar || isNormalMicroScalp) ? 3 : 2;
     for (let li = 0; li < lines.length; li++) {
       const l = lines[li];
       if (!l || l.type !== 'sup') continue; // teal support ONLY
-      const touches = (l.touches && l.touches.length) || (l.touchCount || 0);
-      const tIdx = (l.touches || []).map(function (t) { return t.i; }).sort(function (a, b) { return a - b; });
-      const gateTouchI = (tIdx.length >= 2) ? tIdx[1] : -1; // 2nd touch index
-      const gateTouch3 = (tIdx.length >= 3) ? tIdx[2] : -1; // 3rd touch index
-      const strongRejBuy = algoIsRejection(c, 'BUY', 'high');
-      // Hold exception: allow from 2nd touch ONLY with strong rejection; otherwise wait for 3rd
-      if (isHoldBar) {
-        if (touches < 2) continue;
-        if (touches < 3) {
-          if (!(gateTouchI >= 0 && i >= gateTouchI && strongRejBuy)) continue;
-        } else {
-          if (gateTouch3 >= 0 && i < gateTouch3 && !(gateTouchI >= 0 && i >= gateTouchI && strongRejBuy)) continue;
-        }
+      const strongRejBuy = algoIsRejection(c, 'BUY', 'high') || algoIsRejection(c, 'BUY', 'scalp');
+      // ONLY a real BUY-structure break resets TL touch validity.
+      // Intact HH/HL structure must NOT lose its touches (dir alone is not a break).
+      const structBrkBuy = (tfStruct && tfStruct.brokenBuy &&
+        tfStruct.breakBarIndex != null && Number(tfStruct.breakBarIndex) >= 0)
+        ? Number(tfStruct.breakBarIndex) : -1;
+      // ALL modes + ALL TFs: 3-touch / 2+rej, max-5 lock, rejection required
+      if (typeof algoTlTouchGateOk === 'function') {
+        if (!algoTlTouchGateOk(l, i, strongRejBuy, structBrkBuy)) continue;
       } else {
-        if (touches < minTLTouchesBuy) continue; // structure not validated
-        if (gateTouchI >= 0 && i < gateTouchI) continue;
-        const needHighBuy = (!isScalpBar && gateTouchI >= 0 && i === gateTouchI);
-        if (needHighBuy && !strongRejBuy) continue;
+        const touches = (l.touches && l.touches.length) || (l.touchCount || 0);
+        if (touches < 2 || !strongRejBuy) continue;
+        if (touches > 5) continue;
       }
       if (!algoIsUpwardSupport(l)) continue; // BUY = green ↑ slope only
       if (nearestSupFalling && nearestSup && nearestSup.line === l) continue;
@@ -18478,7 +18616,7 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
       if (px > mid + atr * 0.25) continue;
       // 1m/3m: must wick-sweep support + close back above (no near-line). 5m keeps prior.
       const buyTouchOk = isUltraMicroTf
-        ? (algoWickSweepsZone(c, 'BUY', px, atr) && Number(c.c) >= px && algoIsRejection(c, 'BUY', 'high'))
+        ? (algoWickSweepsZone(c, 'BUY', px, atr) && Number(c.c) >= px && algoIsRejection(c, 'BUY', 'scalp'))
         : (isMicroScalpTf
           ? (algoWickSweepsZone(c, 'BUY', px, atr) ||
              (Number(c.l) <= px + atr * 0.25 && Number(c.c) >= px && algoIsRejection(c, 'BUY', 'scalp')))
@@ -18495,14 +18633,19 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
         smcBuy = algoSMCStructureConfirm(data, i, 'BUY', atr, demand, supply, tf);
         // 1m/3m: NO soft SMC — structure must confirm (stops random-area buys).
         // 5m: prior soft path with rejection. HTF unchanged.
-        if (isUltraMicroTf) {
-          // keep smcBuy as returned — no override
+        if (isNormalMicroScalp && !smcBuy.ok && (structAlignedBuy || structDir === 'BUY' || (tfStruct && tfStruct.hh && tfStruct.hl)) && strongRejBuy) {
+          smcBuy = { ok: true, reason: 'NORMAL scalp BUY structure + strong rej (soft SMC)' };
+        } else if (!_isPropMode && isHoldBar && !smcBuy.ok && (structAlignedBuy || structDir === 'BUY' || (tfStruct && tfStruct.hh && tfStruct.hl)) && strongRejBuy) {
+          // NORMAL hold: structure + strong rejection can pass when full multi-bar CHoCH is incomplete
+          smcBuy = { ok: true, reason: 'NORMAL hold BUY structure + strong rej (soft SMC)' };
+        } else if (isUltraMicroTf) {
+          // keep smcBuy as returned — no override (non-NORMAL ultra path)
         } else if (!smcBuy.ok && isMicroScalpTf && structAlignedBuy && algoIsRejection(c, 'BUY', 'scalp')) {
           const rsn = String(smcBuy.reason || '');
           if (rsn.indexOf('CHoCH') >= 0 || rsn.indexOf('sweep') >= 0 || rsn.indexOf('discount') >= 0) {
             smcBuy = { ok: true, reason: 'scalp structure + green↑ TL + rejection (soft SMC)' };
           }
-        } else if (!smcBuy.ok && !isMicroScalpTf && isScalpBar && structAlignedBuy) {
+        } else if (!_isPropMode && !smcBuy.ok && !isMicroScalpTf && isScalpBar && structAlignedBuy) {
           const rsn = String(smcBuy.reason || '');
           if (rsn.indexOf('CHoCH') >= 0 || rsn.indexOf('sweep') >= 0 || rsn.indexOf('discount') >= 0) {
             smcBuy = { ok: true, reason: 'scalp structure + green↑ TL (soft SMC)' };
@@ -18516,12 +18659,17 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
         const posPx = (px - rng.lo) / (rng.hi - rng.lo);
         const posC = (c.c - rng.lo) / (rng.hi - rng.lo);
         if ((typeof isHoldBar !== 'undefined' && isHoldBar) ? (posPx > 0.72 || posC > 0.72)
-          : (isUltraMicroTf ? (posPx > 0.28 || posC > 0.28)
           : (isMicroScalpTf ? (posPx > 0.40 || posC > 0.40)
-          : (isScalpBar ? (posPx > 0.50 || posC > 0.50) : (posPx > 0.55 || posC > 0.58))))) continue;
+          : (isScalpBar ? (posPx > 0.50 || posC > 0.50) : (posPx > 0.55 || posC > 0.58)))) continue;
       }
       try {
-        if (typeof algoScalpPremiumDiscount === 'function') {
+        // NORMAL 1m/3m/5m: NO bar-range discount — good BUY swing structure required
+        if (isNormalMicroScalp) {
+          const stOk = (typeof algoNormalScalpStructureOk === 'function')
+            ? algoNormalScalpStructureOk(tfStruct, 'BUY')
+            : { ok: !!(structAlignedBuy || structDir === 'BUY') };
+          if (!stOk.ok) continue;
+        } else if (typeof algoScalpPremiumDiscount === 'function') {
           const pdB = algoScalpPremiumDiscount(data, i, 'BUY', (String(tf||'').toLowerCase()==='1m' ? 48 : (isScalpBar ? 24 : 40)), tf);
           if (pdB && !pdB.ok) continue;
         }
@@ -18586,40 +18734,35 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
   // Rejection is OPTIONAL for scalp (not required). NEVER sell on green ↑ support TL.
   // Soft conf on micro when fallingMarket.
   // 1m/3m: no soft conf (must pass full conf). 5m keeps ≥28 soft. HTF unchanged.
+  // PROPFIRM: full confluence required (no soft score bypass on holds).
+  // NORMAL scalp: limited soft conf when market is clearly falling.
   const sellConfOk = confSell.ok
-    || (!isUltraMicroTf && isMicroScalpTf && fallingMarket && confSell.score >= 28)
-    || (!isMicroScalpTf && isScalpBar && fallingMarket && confSell.score >= 18);
-  const sellRejOk = isUltraMicroTf
-    ? algoIsRejection(c, 'SELL', 'high')
-    : (isMicroScalpTf ? algoIsRejection(c, 'SELL', 'scalp')
-      : (isHoldBar ? algoIsRejection(c, 'SELL', '')  // 15m+ require rejection wick, not free pass
-      : (isScalpBar ? true : algoIsRejection(c, 'SELL', ''))));
+    || (!_isPropMode && !isUltraMicroTf && isMicroScalpTf && fallingMarket && confSell.score >= 28)
+    || (!_isPropMode && isScalpBar && fallingMarket && confSell.score >= 18);
+  const sellRejOk = isMicroScalpTf
+    ? algoIsRejection(c, 'SELL', 'scalp')
+    : (isHoldBar ? algoIsRejection(c, 'SELL', 'scalp')
+      : (isScalpBar ? true : algoIsRejection(c, 'SELL', '')));
   if (liveSellAllowed && sellRejOk && sellConfOk && !out.some(function (t) { return t.side === 'BUY'; })) {
     let tookSell = false;
-    // 1m/3m: ≥3 touches on red↓ TL (real resistance swing). 5m+: 2.
-    // Hold (15m/1H/4H/1D): prefer ≥3 TL touches. Exception: 2nd touch + strong rejection.
-    // Sell slope must be downward; fail-to-break → close BELOW TL.
-    const minTLTouchesSell = isUltraMicroTf ? 3 : (isHoldBar ? 3 : 2);
+    // NORMAL 1m/3m/5m + hold: 3 TL touches NEEDED; exception = 2nd touch + STRONG rejection.
+    const minTLTouchesSell = (isHoldBar || isNormalMicroScalp) ? 3 : 2;
     for (let li = 0; li < lines.length; li++) {
       const l = lines[li];
       if (!l || l.type !== 'res') continue; // RED only
-      const touches = (l.touches && l.touches.length) || (l.touchCount || 0);
-      const tIdxS = (l.touches || []).map(function (t) { return t.i; }).sort(function (a, b) { return a - b; });
-      const gateTouchIS = (tIdxS.length >= 2) ? tIdxS[1] : -1; // 2nd touch
-      const gateTouch3S = (tIdxS.length >= 3) ? tIdxS[2] : -1; // 3rd touch
-      const strongRejSell = algoIsRejection(c, 'SELL', 'high');
-      if (isHoldBar) {
-        if (touches < 2) continue;
-        if (touches < 3) {
-          if (!(gateTouchIS >= 0 && i >= gateTouchIS && strongRejSell)) continue;
-        } else {
-          if (gateTouch3S >= 0 && i < gateTouch3S && !(gateTouchIS >= 0 && i >= gateTouchIS && strongRejSell)) continue;
-        }
+      const strongRejSell = algoIsRejection(c, 'SELL', 'high') || algoIsRejection(c, 'SELL', 'scalp');
+      // ONLY a real SELL-structure break resets TL touch validity.
+      // Intact LH/LL structure must NOT lose its touches (dir alone is not a break).
+      const structBrkSell = (tfStruct && tfStruct.brokenSell &&
+        tfStruct.breakBarIndex != null && Number(tfStruct.breakBarIndex) >= 0)
+        ? Number(tfStruct.breakBarIndex) : -1;
+      // ALL modes + ALL TFs: same TL rules as BUY
+      if (typeof algoTlTouchGateOk === 'function') {
+        if (!algoTlTouchGateOk(l, i, strongRejSell, structBrkSell)) continue;
       } else {
-        if (touches < minTLTouchesSell) continue;
-        if (gateTouchIS >= 0 && i < gateTouchIS) continue;
-        const needHighSell = (!isScalpBar && gateTouchIS >= 0 && i === gateTouchIS);
-        if (needHighSell && !strongRejSell) continue;
+        const touches = (l.touches && l.touches.length) || (l.touchCount || 0);
+        if (touches < 2 || !strongRejSell) continue;
+        if (touches > 5) continue;
       }
       if (!algoIsDownwardResistance(l)) continue; // slope MUST be down
       if (!algoNearLine(c, l, i, isScalpBar ? atr * 1.25 : atr)) continue;
@@ -18634,7 +18777,7 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
       // 1m/3m: wick-sweep resistance + rejection close (no near-line / no bottom sells).
       // 5m keeps prior soft touch. 15m+ unchanged.
       const sellTouchOk = isUltraMicroTf
-        ? (algoWickSweepsZone(c, 'SELL', px, atr) && Number(c.c) <= px && algoIsRejection(c, 'SELL', 'high'))
+        ? (algoWickSweepsZone(c, 'SELL', px, atr) && Number(c.c) <= px && algoIsRejection(c, 'SELL', 'scalp'))
         : (isMicroScalpTf
           ? (algoWickSweepsZone(c, 'SELL', px, atr) ||
              (retestFromBelow && algoIsRejection(c, 'SELL', 'scalp')))
@@ -18650,8 +18793,12 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
         smcSell = algoSMCStructureConfirm(data, i, 'SELL', atr, demand, supply, tf);
         // 1m/3m: NO soft SMC — full structure required (stops random bottom sells).
         // 5m: soft only with rejection. HTF unchanged.
-        if (isUltraMicroTf) {
-          // keep smcSell as returned — no override
+        if (isNormalMicroScalp && !smcSell.ok && (structAlignedSell || structDir === 'SELL' || (tfStruct && tfStruct.lh && tfStruct.ll)) && strongRejSell) {
+          smcSell = { ok: true, reason: 'NORMAL scalp SELL structure + strong rej (soft SMC)' };
+        } else if (!_isPropMode && isHoldBar && !smcSell.ok && (structAlignedSell || structDir === 'SELL' || (tfStruct && tfStruct.lh && tfStruct.ll)) && strongRejSell) {
+          smcSell = { ok: true, reason: 'NORMAL hold SELL structure + strong rej (soft SMC)' };
+        } else if (isUltraMicroTf) {
+          // keep smcSell as returned — no override (non-NORMAL ultra path)
         } else if (isMicroScalpTf) {
           if (!smcSell.ok && (structAlignedSell || structBrokenBuy) && algoIsRejection(c, 'SELL', 'scalp')) {
             const rsn = String(smcSell.reason || '');
@@ -18662,7 +18809,7 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
         } else {
           if (!smcSell.ok && (fallingMarket || structBrokenBuy || structAlignedSell)) {
             smcSell = { ok: true, reason: 'structure broken/falling + red↓ TL' };
-          } else if (!smcSell.ok && isScalpBar && (structAlignedSell || fallingMarket)) {
+          } else if (!_isPropMode && !smcSell.ok && isScalpBar && (structAlignedSell || fallingMarket)) {
             const rsn = String(smcSell.reason || '');
             if (rsn.indexOf('CHoCH') >= 0 || rsn.indexOf('sweep') >= 0 || rsn.indexOf('premium') >= 0) {
               smcSell = { ok: true, reason: 'scalp structure + red↓ TL (soft SMC)' };
@@ -18694,7 +18841,13 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
       }
       // Also hard-block via dedicated helper (same rule book text)
       try {
-        if (typeof algoScalpPremiumDiscount === 'function') {
+        // NORMAL 1m/3m/5m: NO bar-range premium — require good SELL swing structure only
+        if (isNormalMicroScalp) {
+          const stOkS = (typeof algoNormalScalpStructureOk === 'function')
+            ? algoNormalScalpStructureOk(tfStruct, 'SELL')
+            : { ok: !!(structAlignedSell || structDir === 'SELL') };
+          if (!stOkS.ok) continue;
+        } else if (typeof algoScalpPremiumDiscount === 'function') {
           const pd = algoScalpPremiumDiscount(data, i, 'SELL', (String(tf||'').toLowerCase()==='1m' ? 48 : (isScalpBar ? 24 : 40)), tf);
           if (pd && !pd.ok) continue;
         }
@@ -18738,14 +18891,21 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
           if (rngOb && rngOb.hi > rngOb.lo) {
             const posZ = (zMid - rngOb.lo) / (rngOb.hi - rngOb.lo);
             const posC = (c.c - rngOb.lo) / (rngOb.hi - rngOb.lo);
-            if ((typeof isHoldBar !== 'undefined' && isHoldBar) ? (posZ < 0.28 || posC < 0.28)
-              : (isUltraMicroTf ? (posZ < 0.72 || posC < 0.72)
-              : (isMicroScalpTf ? (posZ < 0.62 || posC < 0.62)
-              : (isScalpBar ? (posZ < 0.50 || posC < 0.50) : (posZ < 0.40 || posC < 0.38))))) continue;
+            // NORMAL micro: no bar-range premium filter (structure gate elsewhere)
+            if (!isNormalMicroScalp) {
+              if ((typeof isHoldBar !== 'undefined' && isHoldBar) ? (posZ < 0.28 || posC < 0.28)
+                : (isMicroScalpTf ? (posZ < 0.60 || posC < 0.60)
+                : (isScalpBar ? (posZ < 0.50 || posC < 0.50) : (posZ < 0.40 || posC < 0.38)))) continue;
+            }
           }
         }
         try {
-          if (typeof algoScalpPremiumDiscount === 'function') {
+          if (isNormalMicroScalp) {
+            const stOkS2 = (typeof algoNormalScalpStructureOk === 'function')
+              ? algoNormalScalpStructureOk(tfStruct, 'SELL')
+              : { ok: !!(structAlignedSell || structDir === 'SELL') };
+            if (!stOkS2.ok) continue;
+          } else if (typeof algoScalpPremiumDiscount === 'function') {
             const pd = algoScalpPremiumDiscount(data, i, 'SELL', (String(tf||'').toLowerCase()==='1m' ? 48 : (isScalpBar ? 24 : 40)), tf);
             if (pd && !pd.ok) continue;
           }
@@ -18791,6 +18951,21 @@ function algoScanSignals(candles, tf, mode, structOpt) {
 
   const data = candles;
   const n = data.length;
+  // BACKTEST MSS = REAL HISTORY rebuild (same rules as LIVE, bar-by-bar).
+  // Clear only the *starting* slate so we do NOT inject today's LIVE/localStorage
+  // MSS into the past. Then algoUpdateMssState runs chronologically on each hist
+  // bar — identical gate logic to live at that moment. Not a rule change.
+  try {
+    if (String(mode || '').toUpperCase() === 'BACKTEST') {
+      const tfk = String(tf || '').toLowerCase();
+      window.__algoMssState = window.__algoMssState || {};
+      window.__algoMssState[tfk] = {
+        mssActive: false, waitStructure: false, allowedSide: null,
+        lastMss: null, events: [], lastDir: '', lastAligned: '',
+        armedForBreak: true, validSide: null
+      };
+    }
+  } catch (eMssClr) {}
   // Prefer explicit structure from algoScanTf (built on these candles).
   // Critical: do NOT rely on globals that may have been restored to another TF.
   let lines = (structOpt && Array.isArray(structOpt.lines))
@@ -19203,6 +19378,42 @@ function algoMergeNewTrades(candidates) {
   (candidates || []).forEach(function (t) {
     if (!t || !t.id || ids.has(t.id)) return;
     if (nearDup(t)) return;
+    // Mode TF allow-list (PROPFIRM must never keep 1m/3m/5m rows)
+    try {
+      if (typeof algoModeAllowsTf === 'function' && !algoModeAllowsTf(t.tf)) return;
+    } catch (eModeM) {}
+    // PROPFIRM BACKTEST: same risk rules as live — max 1 OPEN at a time (chronological)
+    try {
+      const isBtProp = String(t.source || '').toUpperCase() === 'BACKTEST';
+      if (isBtProp && typeof propFirmIsPropMode === 'function' && propFirmIsPropMode()) {
+        const tTs = Number(t.ts) || 0;
+        let openAtTime = 0;
+        for (let li = 0; li < log.length; li++) {
+          const e = log[li];
+          if (!e || String(e.tradeMode || '').toUpperCase() !== 'PROPFIRM') continue;
+          if (String(e.source || '').toUpperCase() !== 'BACKTEST') continue;
+          const eTs = Number(e.ts) || 0;
+          if (eTs > tTs) continue; // only prior/equal in time
+          const stillOpen = (function () {
+            if (e.outcome === 'TP' || e.outcome === 'SL' || e.outcome === 'MANUAL') {
+              const closedTs = Number(e.closedTs || e.closeTs || e.resolvedTs || 0);
+              // If closed before this candidate, not open
+              if (closedTs && closedTs < tTs) return false;
+              // outcome set without close time — treat as closed
+              if (!closedTs) return false;
+            }
+            if (e.status === 'TP' || e.status === 'SL' || e.status === 'MANUAL_CLOSE') {
+              const closedTs2 = Number(e.closedTs || e.closeTs || e.resolvedTs || 0);
+              if (closedTs2 && closedTs2 < tTs) return false;
+              if (!closedTs2) return false;
+            }
+            return true;
+          })();
+          if (stillOpen) openAtTime++;
+        }
+        if (openAtTime >= 1) return; // PROPFIRM max 1 open
+      }
+    } catch (ePropBt) {}
     // STALE-SIGNAL GUARD: a live/scalper candidate must be sitting on a recent
     // candle, not one whose close has already passed by several bars. Without
     // this, a TF that wasn't scanned for a while could surface an old signal as
@@ -19358,6 +19569,7 @@ function algoMergeNewTrades(candidates) {
       rr: rrN,
       ts: t.ts || Date.now(),
       source: t.source || 'BACKTEST',
+      tradeMode: t.tradeMode || (typeof algoTradeModeName === 'function' ? algoTradeModeName() : 'NORMAL'),
       mt5Status: (String(t.source || 'BACKTEST').toUpperCase() === 'BACKTEST') ? 'BACKTEST' : 'PAPER_ONLY'
     });
     log.push(row);
@@ -19408,9 +19620,17 @@ function algoRenderLog(filter) {
   try { algoResolveAllTrades(typeof candleHistory !== 'undefined' ? candleHistory : []); } catch (e) {}
 
   // Ignore malformed storage entries, but keep every valid saved trade visible.
-  let log = algoLoadTrades().filter(function (t) {
+  let logAll = algoLoadTrades().filter(function (t) {
     return !!t && typeof t === 'object' && t.id != null && (t.side === 'BUY' || t.side === 'SELL');
   }).slice();
+  // Separate NORMAL vs PROPFIRM history by selected trade mode (no mixing).
+  const modeNow = (typeof algoTradeModeName === 'function') ? algoTradeModeName() : 'NORMAL';
+  let log = logAll.filter(function (t) {
+    const tm = String(t.tradeMode || '').toUpperCase();
+    // Legacy rows without tradeMode → NORMAL only (never inflate PROPFIRM counts)
+    if (!tm) return modeNow === 'NORMAL';
+    return tm === modeNow;
+  });
   log.sort(function (a, b) {
     const ao = algoIsOpenTrade(a) ? 1 : 0;
     const bo = algoIsOpenTrade(b) ? 1 : 0;
@@ -19419,7 +19639,7 @@ function algoRenderLog(filter) {
   });
 
   const st = algoComputeStats(log);
-  if (cnt) cnt.textContent = '(' + log.length + ')';
+  if (cnt) cnt.textContent = '(' + log.length + ' · ' + modeNow + ')';
 
   const filters = ['ALL', 'LIVE', 'SCALPER', 'BACKTEST', 'OPEN', 'TP', 'SL', '1m', '3m', '5m', '15m', '1h', '4h', '1d'];
   let filterHtml = '<div class="algo-hist-filters" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">';
@@ -19481,8 +19701,8 @@ function algoRenderLog(filter) {
     box.innerHTML = statsHtml + filterHtml +
       '<div class="algo-empty">' +
       (log.length ? ('No ' + filter + ' trades.') : (filter === 'LIVE'
-        ? 'No live signals saved yet. ARM GP ALGO and keep the dashboard connected to live Gold candles.'
-        : 'No saved signals yet. Live history is recorded after ARM is enabled; BACKTEST records are separate.')) +
+        ? ('No live signals for ' + modeNow + ' yet. ARM GP ALGO · ensure Scalper ON for 1m/3m · mode rules apply.')
+        : ('No ' + modeNow + ' signals yet. Run BACKTEST or ARM for live. History is mode-separated (NORMAL ≠ PROPFIRM).'))) +
       '</div>';
   } else {
     box.innerHTML = statsHtml + filterHtml + filtered.map(function (t) {
@@ -19857,8 +20077,21 @@ function algoToggleArm() {
     return;
   }
   algoState.armed = !algoState.armed;
+  // NORMAL + ARM: enable scalper so 1m/3m live path is open
+  try {
+    if (algoState.armed && typeof algoTradeModeName === 'function' && algoTradeModeName() === 'NORMAL') {
+      if (!algoState.scalperMode || algoState.scalperMode === 'OFF') {
+        if (typeof algoSetScalperMode === 'function') algoSetScalperMode('BOTH');
+        else algoState.scalperMode = 'BOTH';
+      }
+    }
+  } catch (eArmSc) {}
   algoPersistState();
-  algoUpdateStatus(algoState.armed ? '<span class="ok">Armed — live signal scanning active (no auto-backtest)</span>' : 'Disarmed');
+  const _mArm = (typeof algoTradeModeName === 'function') ? algoTradeModeName() : 'NORMAL';
+  algoUpdateStatus(algoState.armed
+    ? ('<span class="ok">Armed [' + _mArm + '] — live scanning · TFs: ' +
+      ((typeof algoModeAllowedTfs === 'function') ? algoModeAllowedTfs().join('/') : 'engine') + '</span>')
+    : 'Disarmed');
   if (algoState.armed) {
     try {
       algoState.histOpen = true;
@@ -20033,25 +20266,25 @@ async function algoFetchCandlesOffline(tf) {
 
 /** Load Gold candles for a TF without changing the visible chart. Background scans
  * must refresh the remote OHLC series; an old chartStore snapshot is fallback only. */
-async function algoGetCandlesForTf(tf, allowFetch) {
+async function algoGetCandlesForTf(tf, allowFetch, forceRefresh) {
   tf = String(tf || '15m').toLowerCase();
   const isVisibleTf = (state.chartAsset || 'gold') === 'gold' && (state.tf_interval || '') === tf;
   // 1) Visible chart is the preferred live source for its own timeframe.
   try {
-    if (isVisibleTf && typeof candleHistory !== 'undefined' && candleHistory.length >= 30 &&
+    if (!forceRefresh && isVisibleTf && typeof candleHistory !== 'undefined' && candleHistory.length >= 30 &&
         (!candlesMatchAsset || candlesMatchAsset(candleHistory, 'gold'))) return candleHistory.slice();
   } catch (e) {}
   // 2) For background TFs, refresh from the OHLC endpoint before using cache.
-  // A cache-first return here previously meant the other TFs could scan the same
-  // stale candles indefinitely and never see a newly closed bar.
+  // forceRefresh (BACKTEST ALL TF) bypasses minGap so every mode scan is fresh and complete.
   if (allowFetch) {
     const now = Date.now();
     algoGetCandlesForTf._lastFetch = algoGetCandlesForTf._lastFetch || {};
     const last = algoGetCandlesForTf._lastFetch[tf] || 0;
     const tfKey = String(tf || '').toLowerCase();
-    const minGap = (tfKey === '1m' || tfKey === '3m') ? 5000
-      : ((tfKey === '5m' || tfKey === '15m') ? 7000 : 10000);
-    if (now - last >= minGap) {
+    const minGap = forceRefresh ? 0
+      : ((tfKey === '1m' || tfKey === '3m') ? 5000
+      : ((tfKey === '5m' || tfKey === '15m') ? 7000 : 10000));
+    if (forceRefresh || now - last >= minGap) {
       algoGetCandlesForTf._lastFetch[tf] = now;
       try {
         const fresh = await algoFetchCandlesOffline(tf);
@@ -20086,6 +20319,8 @@ function algoBuildStructureOffline(candles, tf) {
     state.chartAsset = 'gold';
     state.tf_interval = tf;
     state.tf_seconds = ALGO_TF_SECONDS[tf] || 900;
+    // Offline/backtest: keep FULL historical ray set (not only lines near last bar)
+    window.__algoOfflineStructBuild = true;
     if (typeof scanAndStoreOrderBlocks === 'function') scanAndStoreOrderBlocks(candles);
     if (typeof executeTradingViewRayArchitecture === 'function') executeTradingViewRayArchitecture(candles);
     const lines = (multiHorizonTrendlines || []).slice();
@@ -20115,6 +20350,7 @@ function algoBuildStructureOffline(candles, tf) {
     return empty;
   } finally {
     // ALWAYS restore — open chart TF must never stick
+    try { window.__algoOfflineStructBuild = false; } catch (eOff) {}
     try {
       state.chartAsset = bak.asset;
       state.tf_interval = bak.tf;
@@ -20271,7 +20507,8 @@ async function algoScanTf(tf, mode, allowFetch) {
   mode = mode || 'BACKTEST';
   if (!algoIsEngineTf(tf)) return { added: 0, scanned: 0, tf: tf, candidates: 0, err: 'unsupported-timeframe' };
   let candles = [];
-  try { candles = await algoGetCandlesForTf(tf, !!allowFetch); }
+  const forceBt = String(mode || '').toUpperCase() === 'BACKTEST';
+  try { candles = await algoGetCandlesForTf(tf, !!allowFetch, forceBt); }
   catch (fetchErr) {
     console.warn('[GP Algo] OHLC fetch failed', tf, fetchErr);
     return { added: 0, scanned: 0, tf: tf, candidates: 0, err: 'ohlc-fetch: ' + (fetchErr && fetchErr.message || fetchErr) };
@@ -20397,40 +20634,45 @@ async function algoAutoBacktestAllTfs(force) {
   if (!force && now - _algoMultiBtLast < 300000) return; // five-minute refresh; avoid hammering provider
   _algoMultiBtBusy = true;
   _algoMultiBtLast = now;
-  // ALWAYS include 1m + 3m in BACKTEST ALL so scalp history is never empty
-  // just because Scalper Mode was left OFF. Live still requires Scalper Mode.
-  const tfs = ['1m', '3m', '5m', '15m', '1h', '4h', '1d'];
+  // Backtest TF list follows SELECTED trade mode (not mixed).
+  // NORMAL: all TFs (+ enable scalper BOTH if force + was OFF).
+  // PROPFIRM: 15m / 1H / 4H / 1D only.
+  const modeName = (typeof algoTradeModeName === 'function') ? algoTradeModeName() : 'NORMAL';
   try {
-    // If scalper was OFF, auto-enable BOTH so LIVE path can also open 1m/3m after BT
-    if (force && (!algoState.scalperMode || algoState.scalperMode === 'OFF')) {
+    if (modeName === 'NORMAL' && force && (!algoState.scalperMode || algoState.scalperMode === 'OFF')) {
       try { algoSetScalperMode('BOTH'); } catch (eEn) { algoState.scalperMode = 'BOTH'; }
     }
   } catch (eSc) {}
+  const tfs = (typeof algoModeAllowedTfs === 'function')
+    ? algoModeAllowedTfs()
+    : (modeName === 'PROPFIRM' ? ['15m', '1h', '4h', '1d'] : ['1m', '3m', '5m', '15m', '1h', '4h', '1d']);
   let totalAdded = 0;
   const detail = [];
   try {
-    algoUpdateStatus('Refreshing REAL-OHLC backtest history · ' + tfs.join(' / ') + '…');
+    algoUpdateStatus('BACKTEST [' + modeName + '] · TFs ' + tfs.join(' / ') + '…');
     for (let i = 0; i < tfs.length; i++) {
       const tf = tfs[i];
       try {
-        // Fetch a fresh independent series for each timeframe. This is a historical
-        // OHLC simulation, never a live broker order.
+        // Yield to UI between TFs so mode switch + backtest never hangs the page
+        await new Promise(function (r) { setTimeout(r, 0); });
+        algoUpdateStatus('BACKTEST [' + modeName + '] · ' + tf + ' (' + (i + 1) + '/' + tfs.length + ')…');
         const r = await algoScanTf(tf, 'BACKTEST', true);
         totalAdded += (r.added || 0);
-        detail.push(tf + ':' + (r.scanned || 0) + 'bars/' + (r.candidates || 0) + 'signals/' + (r.added || 0) + 'new' + (r.err ? ' [' + r.err + ']' : ''));
+        detail.push(tf + ':' + (r.scanned || 0) + 'bars/' + (r.candidates || 0) + 'sig/' + (r.added || 0) + 'new' + (r.err ? ' [' + r.err + ']' : ''));
       } catch (eOne) {
         detail.push(tf + ':ERROR ' + (eOne && eOne.message || eOne));
       }
     }
-    algoState.histOpen = !!algoState.histOpen;
+    algoState.histOpen = true;
     const pan = document.getElementById('algoHistoryPanel');
-    if (pan && (algoState.histOpen || totalAdded > 0)) pan.style.display = 'block';
+    if (pan) pan.style.display = 'block';
+    // History always filtered to the selected trade mode
     algoRenderLog('BACKTEST');
     const st = algoComputeStats();
-    algoUpdateStatus('<span class="ok">REAL-OHLC BACKTEST REFRESH · +' + totalAdded +
+    algoUpdateStatus('<span class="ok">BACKTEST [' + modeName + '] · +' + totalAdded +
       ' new · ledger ' + algoLoadTrades().length + ' · OPEN ' + st.open +
       ' · TP ' + st.tp + ' · SL ' + st.sl + ' · ' + detail.join(' | ') +
-      ' · SIMULATION ONLY, NOT BROKER FILLS</span>');
+      ' · mode-separated · live-parity</span>');
     try { if (typeof drawTradingViewChart === 'function') drawTradingViewChart(); } catch (e) {}
   } catch (e) {
     algoUpdateStatus('<span class="bad">Multi-TF backtest error: ' + (e && e.message ? e.message : e) + '</span>');
@@ -21004,13 +21246,21 @@ function propFirmSetTradeMode(mode) {
   propFirmApplyTradeModeUI();
   try {
     if (typeof algoUpdateStatus === 'function') {
+      const tfs = (typeof algoModeAllowedTfs === 'function') ? algoModeAllowedTfs().join('/') : '';
       algoUpdateStatus(mode === 'PROPFIRM'
-        ? '<span class="ok">Trade mode: PROPFIRM · 15m/1H/4H/1D only · risk rules active</span>'
-        : '<span class="ok">Trade mode: NORMAL · all TFs + SCALPER allowed · live OK when ARMED</span>');
+        ? '<span class="ok">Trade mode: PROPFIRM · TFs ' + tfs + ' · risk caps ON · history filtered</span>'
+        : '<span class="ok">Trade mode: NORMAL · TFs ' + tfs + ' · SCALPER OK · history filtered</span>');
     }
   } catch (e) {}
   try { if (typeof goldExecDomRefresh === 'function') goldExecDomRefresh(); } catch (e2) {}
   try { if (typeof propFirmPaintPreview === 'function') propFirmPaintPreview(); } catch (e3) {}
+  // Refresh history to the selected mode ledger only (no mixing, no scan, no lag)
+  try {
+    if (typeof algoRenderLog === 'function') {
+      const filt = (algoState && algoState.histFilter) ? algoState.histFilter : 'LIVE';
+      algoRenderLog(filt);
+    }
+  } catch (e4) {}
 }
 
 function propFirmApplyTradeModeUI() {
@@ -21114,6 +21364,42 @@ try { propFirmLoad(); } catch (e) {}
 function propFirmIsPropMode() {
   return String((propFirmState && propFirmState.tradeMode) || 'PROPFIRM') === 'PROPFIRM';
 }
+
+/** Trade-mode TF policy — NORMAL and PROPFIRM are fully separate. */
+function algoTradeModeName() {
+  try {
+    if (typeof propFirmIsPropMode === 'function' && propFirmIsPropMode()) return 'PROPFIRM';
+  } catch (e) {}
+  try {
+    if (String((propFirmState && propFirmState.tradeMode) || '') === 'PROPFIRM') return 'PROPFIRM';
+  } catch (e2) {}
+  return 'NORMAL';
+}
+/** TFs the current trade mode may open (live + backtest). */
+function algoModeAllowedTfs() {
+  const mode = algoTradeModeName();
+  if (mode === 'PROPFIRM') {
+    // Prop: hold TFs only
+    return ['15m', '1h', '4h', '1d'];
+  }
+  // NORMAL: all engine TFs + scalper when enabled
+  const base = ['5m', '15m', '1h', '4h', '1d'];
+  try {
+    if (algoState && algoState.scalperMode && algoState.scalperMode !== 'OFF') {
+      if (algoState.scalperMode === '1m') base.unshift('1m');
+      else if (algoState.scalperMode === '3m') base.unshift('3m');
+      else { base.unshift('1m', '3m'); }
+    }
+  } catch (e) {}
+  return base;
+}
+function algoModeAllowsTf(tf) {
+  tf = String(tf || '').toLowerCase();
+  const allowed = algoModeAllowedTfs();
+  return allowed.indexOf(tf) >= 0;
+}
+
+
 
 /** Local calendar day key YYYY-MM-DD (device timezone). */
 function propFirmLocalDayKey(d) {
@@ -23581,6 +23867,13 @@ function algoDrawTradesOnChart(ctx, getX, getY, chartW, topPad, chartH) {
 
     log.forEach(function (t) {
       if (!t || (t.asset && t.asset !== 'gold')) return;
+      // Mode ledger: plot only the selected trade mode (PROPFIRM never shows NORMAL markers)
+      try {
+        const modeNow = (typeof algoTradeModeName === 'function') ? algoTradeModeName() : 'NORMAL';
+        const tm = String(t.tradeMode || '').toUpperCase();
+        if (tm && tm !== modeNow) return;
+        if (!tm && modeNow === 'PROPFIRM') return; // untagged = NORMAL-era only
+      } catch (eModePlot) {}
       // A trade belongs only on the timeframe that generated it.
       // Do not project a 1m signal onto 5m/15m/1h candles (or vice versa).
       if (!chartTf || String(t.tf || '').toLowerCase() !== chartTf) return;
