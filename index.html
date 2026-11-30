@@ -5880,17 +5880,13 @@ function executeTradingViewRayArchitecture(data) {
 
     const projected = at(n - 1);
     const distance = Math.abs(livePx - projected);
-    // LIVE chart: keep lines near live price. OFFLINE/BACKTEST: keep all validated
-    // multi-touch lines across history — otherwise mid-series bars see zero TLs.
-    const offlineBuild = !!(typeof window !== 'undefined' && window.__algoOfflineStructBuild);
-    if (!offlineBuild && distance > atr * (fast ? 8 : 7)) return null;
+    // Only keep lines still near live price (structure that matters now)
+    if (distance > atr * (fast ? 8 : 7)) return null;
 
-    // Max 5 touch lock on every trendline (both modes, all TFs)
-    const uniqueCap = unique.length > 5 ? unique.slice(0, 5) : unique;
-    const strength = uniqueCap.length;
+    const strength = unique.length;
     return {
       x1: a.i, y1: a.p, x2: b.i, y2: b.p, slope: slope, type: side,
-      touches: uniqueCap, touchCount: strength, strength: strength,
+      touches: unique, touchCount: strength, strength: strength,
       midTouches: midTouches, projNow: projected,
       score: strength * 120 + midTouches * 40 + Math.max(0, 100 - distance / atr * 18) + span * 0.08,
       source: 'PIVOT_STRENGTH_ENGINE', minTouches: minTouches
@@ -5934,8 +5930,7 @@ function executeTradingViewRayArchitecture(data) {
     const need = fast ? 3 : 2;
     if (liveTouches < need) continue; // drop weak / floating persisted lines
     const yNow = Number(r.y1) + m * ((n - 1) - Number(r.x1));
-    const offlineBuild2 = !!(typeof window !== 'undefined' && window.__algoOfflineStructBuild);
-    if (!offlineBuild2 && Math.abs(livePx - yNow) > atr * (fast ? 8 : 7)) continue;
+    if (Math.abs(livePx - yNow) > atr * (fast ? 8 : 7)) continue;
     const duplicate = candidates.some(function (q) {
       return q.type === r.type && Math.abs(q.projNow - yNow) <= touchTol * 1.2 &&
         Math.abs(q.slope - m) <= Math.max(0.008, atr * 0.02);
@@ -5958,7 +5953,7 @@ function executeTradingViewRayArchitecture(data) {
             Math.abs(q.slope - r.slope) < Math.max(0.004, atr * 0.01);
         });
       })
-      .slice(0, (typeof window !== 'undefined' && window.__algoOfflineStructBuild) ? (fast ? 6 : 5) : (fast ? 3 : 3));
+      .slice(0, fast ? 3 : 3);
   };
   const finalRays = pick('sup').concat(pick('res'));
   multiHorizonTrendlines = finalRays;
@@ -17802,19 +17797,22 @@ function algoScalpPremiumDiscount(data, i, side, lookback, tf) {
  * PROPFIRM and hold TFs keep their existing range rules.
  */
 
-/** TL touch gate — BOTH modes, ALL timeframes.
+/** TL touch gate — BOTH modes, ALL timeframes (live + backtest share this).
  * Rules:
  *  1) Rejection required on the signal bar (BUY and SELL).
- *  2) ≥3 valid touches preferred; exception = 2nd touch + strong rejection.
- *  3) Max 5 touches lock — after the 5th valid touch, no further trade on this line.
- *  4) ONLY a real structure BREAK (brokenBuy / brokenSell) resets touch validity.
+ *  2) ≥3 valid touches (3-point area): ANY rejection that fails to break the TL is valid.
+ *  3) Exception = exactly 2 touches + STRONG rejection only (same as previous).
+ *  4) Max 5 touches lock — after the 5th valid touch, no further trade on this line.
+ *  5) ONLY a real structure BREAK (brokenBuy / brokenSell) resets touch validity.
  *     Intact structure keeps all its touches. Pre-break touches on a broken structure
  *     are invalid. Dir flip alone does NOT clear touches.
+ * strongRej = high/scalp rejection; anyRej = any rejection wick (weaker OK at 3+ only).
  */
-function algoTlTouchGateOk(line, barI, strongRej, structBreakIndex) {
+function algoTlTouchGateOk(line, barI, strongRej, structBreakIndex, anyRej) {
   if (!line) return false;
-  // Rejection is mandatory for both sides on every TF
-  if (!strongRej) return false;
+  const hasStrong = !!strongRej;
+  const hasAny = !!(anyRej || strongRej);
+  if (!hasAny) return false; // some rejection always required
   const arr = Array.isArray(line.touches) ? line.touches : [];
   let tIdx = [];
   for (let k = 0; k < arr.length; k++) {
@@ -17844,19 +17842,35 @@ function algoTlTouchGateOk(line, barI, strongRej, structBreakIndex) {
     (brk < 0 ? (Number(line.touchCount) || 0) : 0)
   );
   if (count < 2) return false;
+  // —— 3-point touch area (≥3): any rejection OK (caller must also enforce fail-to-break)
   if (count >= 3) {
+    if (!hasAny) return false;
     if (tIdx.length >= 3) {
-      const t2 = tIdx[1], t3 = tIdx[2];
-      if (barI < t3) return barI >= t2; // strongRej already required above
-      // At/after 3rd, still within max-5 window
+      // Allow from the 2nd touch bar onward when 3rd already exists in history,
+      // or at/after the 3rd. Fail-to-break is enforced by the scan path.
+      if (barI < tIdx[1]) return false;
       if (tIdx.length >= MAX_TL_TOUCHES && barI > tIdx[MAX_TL_TOUCHES - 1]) return false;
       return true;
     }
     return true; // touchCount ≥ 3, no indices, no active break filter
   }
-  // Exactly 2 valid post-break touches: exception = 2nd + strong rejection (already required)
+  // —— Exactly 2 valid post-break touches: OLD exception = 2nd + STRONG rejection only
+  if (!hasStrong) return false;
   if (tIdx.length >= 2) return barI >= tIdx[1];
-  return count >= 2; // touchCount === 2 fallback
+  return count >= 2; // touchCount === 2 fallback with strong rej
+}
+
+/** Fail-to-break trendline: price touched and closed back on the valid side.
+ * BUY/support: close ABOVE line (support held). SELL/resistance: close BELOW line (resistance held).
+ * Used so entries are not random mid-bar noise — live and backtest share this check.
+ */
+function algoTlFailToBreak(c, side, linePx) {
+  if (!c || !(linePx > 0)) return false;
+  const close = Number(c.c);
+  if (!(close > 0)) return false;
+  if (side === 'BUY') return close > linePx;   // support not broken
+  if (side === 'SELL') return close < linePx;  // resistance not broken
+  return false;
 }
 
 function algoNormalScalpStructureOk(struct, side) {
@@ -18291,12 +18305,22 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
         }
       }
     } catch (eMssPush) {}
-    // 1) LIVE/MT5 only: max 1 open per TF · max 4 total (BACKTEST ignored)
-    //    PROPFIRM mode: max 1 total open (MT5 or local), day-room gate, 15m+ preference
+    // 1) LIVE/MT5: max 1 open per TF · max 4 total
+    //    PROPFIRM live: max 1 total open (MT5 or local), day-room gate, 15m+ only
+    //    PROPFIRM backtest: 15m+ only here; chronological max-1 applied at merge
     try {
       const isBtPush = String(mode || '').toUpperCase() === 'BACKTEST';
+      const tfKey = String(tf || '').toLowerCase();
+      if (typeof propFirmIsPropMode === 'function' && propFirmIsPropMode()) {
+        if (tfKey === '1m' || tfKey === '3m' || tfKey === '5m') {
+          try {
+            algoUpdateStatus('<span class="warn">PROPFIRM block ' + String(tf || '').toUpperCase() +
+              ' — allows 15m / 1H / 4H / 1D only</span>');
+          } catch (e0tf) {}
+          return;
+        }
+      }
       if (!isBtPush) {
-        const tfKey = String(tf || '').toLowerCase();
         if (typeof propFirmIsPropMode === 'function' && propFirmIsPropMode()) {
           const pf = (typeof propFirmBlocksNewTrade === 'function')
             ? propFirmBlocksNewTrade(tfKey) : { block: false };
@@ -18311,8 +18335,6 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
         const openThisTf = (typeof algoCountOpenTradesOnTf === 'function')
           ? algoCountOpenTradesOnTf(tfKey) : 0;
         const openAll = (typeof algoCountOpenTrades === 'function') ? algoCountOpenTrades() : 0;
-        // LIVE only: max 1 per TF · hard max 4 total (MT5+paper). BACKTEST never hits this block.
-        // PROPFIRM already enforced max 1 above.
         if (openThisTf >= (typeof ALGO_MAX_OPEN_PER_TF === 'number' ? ALGO_MAX_OPEN_PER_TF : 1)) return;
         if (openAll >= ALGO_MAX_OPEN_TRADES) return;
         if (out.some(function (x) {
@@ -18499,12 +18521,13 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
       if (side === 'BUY' && rngSp && tp > rngSp.hi + atr * 12) { /* allow expand */ }
       if (side === 'SELL' && rngSp && tp < rngSp.lo - atr * 12) { /* allow expand */ }
     } catch (eRoom) {}
-    // PROPFIRM: skip if sized lots collapse to 0 (no day room)
+    // PROPFIRM: skip if sized lots collapse to 0 (no day room / risk fit)
     try {
       if (typeof propFirmIsPropMode === 'function' && propFirmIsPropMode() &&
           typeof propFirmOptimizedLots === 'function') {
         const _lotsChk = propFirmOptimizedLots(entry, sl, tf,
-          (typeof algoGetLotSize === 'function' ? algoGetLotSize() : 1));
+          (typeof algoGetLotSize === 'function' ? algoGetLotSize() : 1),
+          { mode: mode, backtest: String(mode || '').toUpperCase() === 'BACKTEST' });
         if (!(_lotsChk > 0)) {
           try {
             algoUpdateStatus('<span class="warn">PROPFIRM ' + String(tf || '').toUpperCase() +
@@ -18541,7 +18564,7 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
       dataSource: 'REAL_OHLC_PROVIDER',
       candleTime: c.time || '',
       asset: 'gold',
-      lots: (typeof propFirmOptimizedLots === 'function' ? propFirmOptimizedLots(entry, sl, tf, (typeof algoGetLotSize === 'function' ? algoGetLotSize() : 1)) : (typeof algoGetLotSize === 'function' ? algoGetLotSize() : 1)),
+      lots: (typeof propFirmOptimizedLots === 'function' ? propFirmOptimizedLots(entry, sl, tf, (typeof algoGetLotSize === 'function' ? algoGetLotSize() : 1), { mode: mode, backtest: String(mode || '').toUpperCase() === 'BACKTEST' }) : (typeof algoGetLotSize === 'function' ? algoGetLotSize() : 1)),
       outcome: null,
       exit: null,
       pnl: null,
@@ -18591,17 +18614,21 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
       const l = lines[li];
       if (!l || l.type !== 'sup') continue; // teal support ONLY
       const strongRejBuy = algoIsRejection(c, 'BUY', 'high') || algoIsRejection(c, 'BUY', 'scalp');
+      // Any rejection (weaker wick OK) — valid only in 3-point area via algoTlTouchGateOk
+      const anyRejBuy = strongRejBuy || algoIsRejection(c, 'BUY', '') || algoIsRejection(c, 'BUY', 'scalp');
       // ONLY a real BUY-structure break resets TL touch validity.
       // Intact HH/HL structure must NOT lose its touches (dir alone is not a break).
       const structBrkBuy = (tfStruct && tfStruct.brokenBuy &&
         tfStruct.breakBarIndex != null && Number(tfStruct.breakBarIndex) >= 0)
         ? Number(tfStruct.breakBarIndex) : -1;
-      // ALL modes + ALL TFs: 3-touch / 2+rej, max-5 lock, rejection required
+      // 3-touch = any rejection; 2-touch exception = strong rejection only; max-5 lock
       if (typeof algoTlTouchGateOk === 'function') {
-        if (!algoTlTouchGateOk(l, i, strongRejBuy, structBrkBuy)) continue;
+        if (!algoTlTouchGateOk(l, i, strongRejBuy, structBrkBuy, anyRejBuy)) continue;
       } else {
         const touches = (l.touches && l.touches.length) || (l.touchCount || 0);
-        if (touches < 2 || !strongRejBuy) continue;
+        if (touches < 2) continue;
+        if (touches >= 3) { if (!anyRejBuy) continue; }
+        else { if (!strongRejBuy) continue; }
         if (touches > 5) continue;
       }
       if (!algoIsUpwardSupport(l)) continue; // BUY = green ↑ slope only
@@ -18609,8 +18636,12 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
       if (!algoNearLine(c, l, i, isScalpBar ? atr * 1.1 : atr)) continue;
       const slope = algoLineSlope(l);
       const px = l.y1 + slope * (i - l.x1);
-      // Hold rule: fail-to-break support → close ABOVE trendline (not closed below)
-      if (isHoldBar && !(Number(c.c) > px)) continue;
+      // Fail-to-break support: close ABOVE TL (held). Required for hold + PROPFIRM — no random break trades.
+      if (isHoldBar || _isPropMode) {
+        if (typeof algoTlFailToBreak === 'function') {
+          if (!algoTlFailToBreak(c, 'BUY', px)) continue;
+        } else if (!(Number(c.c) > px)) continue;
+      }
       const mid = (c.h + c.l) / 2;
       // Support line must sit in LOWER half of the bar (discount area)
       if (px > mid + atr * 0.25) continue;
@@ -18751,25 +18782,33 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
       const l = lines[li];
       if (!l || l.type !== 'res') continue; // RED only
       const strongRejSell = algoIsRejection(c, 'SELL', 'high') || algoIsRejection(c, 'SELL', 'scalp');
+      // Any rejection (weaker wick OK) — valid only in 3-point area via algoTlTouchGateOk
+      const anyRejSell = strongRejSell || algoIsRejection(c, 'SELL', '') || algoIsRejection(c, 'SELL', 'scalp');
       // ONLY a real SELL-structure break resets TL touch validity.
       // Intact LH/LL structure must NOT lose its touches (dir alone is not a break).
       const structBrkSell = (tfStruct && tfStruct.brokenSell &&
         tfStruct.breakBarIndex != null && Number(tfStruct.breakBarIndex) >= 0)
         ? Number(tfStruct.breakBarIndex) : -1;
-      // ALL modes + ALL TFs: same TL rules as BUY
+      // 3-touch = any rejection; 2-touch exception = strong rejection only; max-5 lock
       if (typeof algoTlTouchGateOk === 'function') {
-        if (!algoTlTouchGateOk(l, i, strongRejSell, structBrkSell)) continue;
+        if (!algoTlTouchGateOk(l, i, strongRejSell, structBrkSell, anyRejSell)) continue;
       } else {
         const touches = (l.touches && l.touches.length) || (l.touchCount || 0);
-        if (touches < 2 || !strongRejSell) continue;
+        if (touches < 2) continue;
+        if (touches >= 3) { if (!anyRejSell) continue; }
+        else { if (!strongRejSell) continue; }
         if (touches > 5) continue;
       }
       if (!algoIsDownwardResistance(l)) continue; // slope MUST be down
       if (!algoNearLine(c, l, i, isScalpBar ? atr * 1.25 : atr)) continue;
       const slope = algoLineSlope(l);
       const px = l.y1 + slope * (i - l.x1);
-      // Hold rule: try-to-break resistance but FAIL → close BELOW trendline (not above)
-      if (isHoldBar && !(Number(c.c) < px)) continue;
+      // Fail-to-break resistance: close BELOW TL (held). Required for hold + PROPFIRM — no random break trades.
+      if (isHoldBar || _isPropMode) {
+        if (typeof algoTlFailToBreak === 'function') {
+          if (!algoTlFailToBreak(c, 'SELL', px)) continue;
+        } else if (!(Number(c.c) < px)) continue;
+      }
       const mid = (c.h + c.l) / 2;
       const upperHalf = px >= mid - atr * 0.45;
       const retestFromBelow = Number(c.h) >= px - atr * 0.5 && Number(c.c) < px + atr * 0.15;
@@ -19526,7 +19565,8 @@ function algoMergeNewTrades(candidates) {
       }
     }
     let lotN = (t.lots != null) ? Number(t.lots) : (typeof propFirmOptimizedLots === 'function'
-      ? propFirmOptimizedLots(t.entry, t.sl, t.tf, algoGetLotSize())
+      ? propFirmOptimizedLots(t.entry, t.sl, t.tf, algoGetLotSize(),
+          { mode: t.source, backtest: String(t.source || '').toUpperCase() === 'BACKTEST' })
       : algoGetLotSize());
     if (!(lotN > 0)) {
       try {
@@ -20506,6 +20546,13 @@ function algoRenderDecisionAudit(candles, tf, lines, demand, supply, actualFound
 async function algoScanTf(tf, mode, allowFetch) {
   mode = mode || 'BACKTEST';
   if (!algoIsEngineTf(tf)) return { added: 0, scanned: 0, tf: tf, candidates: 0, err: 'unsupported-timeframe' };
+  // PROPFIRM vs NORMAL TF policy — never scan disallowed TFs (live or backtest)
+  try {
+    if (typeof algoModeAllowsTf === 'function' && !algoModeAllowsTf(tf)) {
+      return { added: 0, scanned: 0, tf: tf, candidates: 0,
+        err: 'blocked-by-mode (' + ((typeof algoTradeModeName === 'function') ? algoTradeModeName() : 'MODE') + ' · TF not allowed)' };
+    }
+  } catch (eModeGate) {}
   let candles = [];
   const forceBt = String(mode || '').toUpperCase() === 'BACKTEST';
   try { candles = await algoGetCandlesForTf(tf, !!allowFetch, forceBt); }
@@ -21054,6 +21101,13 @@ function propFirmLoad() {
       if (s.tradeMode === 'NORMAL' || s.tradeMode === 'PROPFIRM') propFirmState.tradeMode = s.tradeMode;
     }
   } catch (e) {}
+  // PROPFIRM boot: always enforce rule book (lots / day room / TF / max-1)
+  try {
+    if (String(propFirmState.tradeMode || 'PROPFIRM') === 'PROPFIRM') {
+      propFirmState.optimizeEnabled = true;
+      propFirmState.optimized = true;
+    }
+  } catch (eForce) {}
   try { propFirmApplyTradeModeUI(); } catch (e2) {}
 }
 
@@ -21231,7 +21285,9 @@ function propFirmSetTradeMode(mode) {
   mode = (String(mode || '').toUpperCase() === 'NORMAL') ? 'NORMAL' : 'PROPFIRM';
   propFirmState.tradeMode = mode;
   if (mode === 'PROPFIRM') {
-    if (!propFirmState.optimizeEnabled) propFirmState.optimizeEnabled = true;
+    // PROPFIRM always enforces risk rules (lots, day room, TF, max 1)
+    propFirmState.optimizeEnabled = true;
+    propFirmState.optimized = true;
   }
   // NORMAL mode: ensure scalper can trade 1m/3m (and 5m is always in ALGO_TF_ALLOWED)
   if (mode === 'NORMAL') {
@@ -21327,22 +21383,44 @@ function propFirmMaxRiskUsd(tf) {
   return Math.max(0, Math.min(risk, ceil));
 }
 
-function propFirmOptimizedLots(entry, sl, tf, preferredLots) {
+function propFirmOptimizedLots(entry, sl, tf, preferredLots, opts) {
   const pref = Math.max(0.01, Number(preferredLots) || algoGetLotSizeRaw());
-  // NORMAL mode = full preferred lots (no prop-firm risk caps)
-  if (String(propFirmState.tradeMode || 'PROPFIRM') === 'NORMAL') return pref;
-  if (!propFirmState.optimizeEnabled && !propFirmState.optimized) return pref;
-  try { propFirmScanMt5Account(); } catch (eS) {}
-  const room = propFirmDayRoomUsd();
+  // NORMAL mode = full preferred lots (no prop-firm risk caps). Leave NORMAL intact.
+  if (!propFirmIsPropMode()) return pref;
+  // PROPFIRM mode: ALWAYS apply prop risk rules (live + backtest). No bypass via optimize flag.
+  opts = opts || {};
+  const isBt = !!(opts.backtest || String(opts.mode || '').toUpperCase() === 'BACKTEST');
+  try { if (!isBt) propFirmScanMt5Account(); } catch (eS) {}
+  // Live uses remaining day room; pure backtest sizes against full day-loss cap (same rule book, no live contamination).
+  const room = isBt ? propFirmDayLossCapUsd() : propFirmDayRoomUsd();
   if (!(room > 1)) return 0; // day budget gone — no size
   const riskPts = Math.abs(Number(entry) - Number(sl));
   if (!(riskPts > 0.05)) return pref;
   const pv = Number(propFirmState.pointValue) || 100;
-  const maxUsd = Math.min(propFirmMaxRiskUsd(tf), room);
+  let maxUsd;
+  if (isBt) {
+    const acc = propFirmAccountSizeUsd();
+    const dayCap = propFirmDayLossCapUsd();
+    const maxCap = propFirmMaxLossCapUsd();
+    const hardCeil = Math.min(dayCap, maxCap, room);
+    const t = String(tf || '').toLowerCase();
+    let risk;
+    if (t === '1m' || t === '3m') {
+      risk = Math.min(acc * ((propFirmState.scalpRiskPct || 0.75) / 100), hardCeil * 0.35);
+    } else if (t === '5m' || t === '15m') {
+      risk = Math.min(acc * ((propFirmState.ltfRiskPct || 1) / 100), hardCeil * 0.45);
+    } else {
+      const htfCap = Number(propFirmState.htfMaxSlUsd) || 200;
+      risk = Math.min(htfCap, hardCeil * 0.40);
+    }
+    maxUsd = Math.max(0, Math.min(risk, hardCeil));
+  } else {
+    maxUsd = Math.min(propFirmMaxRiskUsd(tf), room);
+  }
   if (!(maxUsd > 1)) return 0;
   let lots = maxUsd / (riskPts * pv);
   lots = Math.floor(lots * 100) / 100;
-  if (lots < 0.01) return 0; // cannot fit even 0.01 inside remaining room
+  if (lots < 0.01) return 0;
   if (lots > pref) lots = pref;
   const usd = riskPts * lots * pv;
   if (usd > maxUsd + 0.5) {
