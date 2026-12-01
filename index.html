@@ -17561,10 +17561,18 @@ function algoConfluencePack(side, mode, localLean, candle, tf) {
   }
 
   score = Math.max(0, Math.min(100, Math.round(score)));
-  // Same pass thresholds LIVE and BACKTEST
+  // Same pass thresholds LIVE and BACKTEST (parity rule)
   let need;
   if (isScalpTf) need = 14;
   else need = 22;
+  // PROPFIRM hold: slightly lower conf floor so live is not stricter than backtest hist-base.
+  // Structure + TL + rejection remain the real gates — conf is support only.
+  try {
+    if (typeof propFirmIsPropMode === 'function' && propFirmIsPropMode() && !isScalpTf) {
+      need = 14;
+      bits.push('propfirm-hold conf floor');
+    }
+  } catch (ePfNeed) {}
   const veto = !!(d && d.newsState === 'VETO');
   // Footprint is confirmation, never a standalone veto.
   const fpAligned = !fp || !fp.vol ||
@@ -17728,6 +17736,81 @@ function algoZoneRetestDepth(c, side, ob, minDepth, maxDepth) {
   return { ok: true, depth: depth, reason: 'zone retest ' + (depth * 100).toFixed(0) + '% (65–99%)' };
 }
 
+
+/**
+ * PROPFIRM premium/discount using ORDER-BLOCK ZONES (not full swing range).
+ * BUY: price in/near a demand zone (discount relative to zone top→bottom).
+ * SELL: price in/near a supply zone (premium relative to zone).
+ * Falls back to mild range band only if no zones exist.
+ */
+function algoPropFirmZoneLocation(data, i, side, demand, supply, atr) {
+  const c = data && data[i];
+  if (!c) return { ok: false, reason: 'no candle' };
+  const px = Number(c.c);
+  const hi = Number(c.h), lo = Number(c.l);
+  atr = Number(atr) || Math.max(0.5, (hi - lo) || 1);
+  const pad = atr * 0.35;
+  if (side === 'BUY') {
+    const zones = Array.isArray(demand) ? demand : [];
+    let best = null;
+    for (let z = 0; z < zones.length; z++) {
+      const ob = zones[z];
+      if (!ob || ob.top == null || ob.bottom == null) continue;
+      if (ob.startIndex != null && (i - ob.startIndex) > 150) continue;
+      const top = Number(ob.top), bot = Number(ob.bottom);
+      if (!(top > bot)) continue;
+      // Wick or body interacts with demand zone
+      const touch = (lo <= top + pad && hi >= bot - pad);
+      if (!touch) continue;
+      // Close must not be deep below zone (broken)
+      if (px < bot - pad) continue;
+      // Prefer closes back inside / above bottom (held)
+      const mid = (top + bot) / 2;
+      const inZone = px <= top + pad && px >= bot - pad;
+      const score = inZone ? Math.abs(px - mid) : Math.abs(lo - top);
+      if (!best || score < best.score) best = { ok: true, reason: 'demand zone', score: score, top: top, bot: bot };
+    }
+    if (best) return best;
+    // No demand OB: allow only lower half of last 24 bars (zone-like, not full 40–60 move)
+    let rLo = Infinity, rHi = -Infinity;
+    for (let k = Math.max(0, i - 24); k <= i; k++) {
+      rLo = Math.min(rLo, Number(data[k].l));
+      rHi = Math.max(rHi, Number(data[k].h));
+    }
+    if (!(rHi > rLo)) return { ok: false, reason: 'no range' };
+    const pos = (px - rLo) / (rHi - rLo);
+    if (pos > 0.55) return { ok: false, reason: 'not zone-discount (pos ' + (pos * 100).toFixed(0) + '%)' };
+    return { ok: true, reason: 'local discount ' + (pos * 100).toFixed(0) + '%' };
+  }
+  // SELL
+  const zonesS = Array.isArray(supply) ? supply : [];
+  let bestS = null;
+  for (let z = 0; z < zonesS.length; z++) {
+    const ob = zonesS[z];
+    if (!ob || ob.top == null || ob.bottom == null) continue;
+    if (ob.startIndex != null && (i - ob.startIndex) > 150) continue;
+    const top = Number(ob.top), bot = Number(ob.bottom);
+    if (!(top > bot)) continue;
+    const touch = (hi >= bot - pad && lo <= top + pad);
+    if (!touch) continue;
+    if (px > top + pad) continue; // broken above
+    const mid = (top + bot) / 2;
+    const inZone = px <= top + pad && px >= bot - pad;
+    const score = inZone ? Math.abs(px - mid) : Math.abs(hi - bot);
+    if (!bestS || score < bestS.score) bestS = { ok: true, reason: 'supply zone', score: score, top: top, bot: bot };
+  }
+  if (bestS) return bestS;
+  let rLo2 = Infinity, rHi2 = -Infinity;
+  for (let k = Math.max(0, i - 24); k <= i; k++) {
+    rLo2 = Math.min(rLo2, Number(data[k].l));
+    rHi2 = Math.max(rHi2, Number(data[k].h));
+  }
+  if (!(rHi2 > rLo2)) return { ok: false, reason: 'no range' };
+  const pos2 = (px - rLo2) / (rHi2 - rLo2);
+  if (pos2 < 0.45) return { ok: false, reason: 'not zone-premium (pos ' + (pos2 * 100).toFixed(0) + '%)' };
+  return { ok: true, reason: 'local premium ' + (pos2 * 100).toFixed(0) + '%' };
+}
+
 function algoScalpPremiumDiscount(data, i, side, lookback, tf) {
   lookback = lookback || 24;
   // 1m/3m: always score location on ~60-bar swing range (broad structure view)
@@ -17818,7 +17901,8 @@ function algoTlTouchGateOk(line, barI, strongRej, structBreakIndex, anyRej) {
   for (let k = 0; k < arr.length; k++) {
     const t = arr[k];
     const ix = (t && typeof t === 'object' && t.i != null) ? Number(t.i) : Number(t);
-    if (Number.isFinite(ix)) tIdx.push(ix);
+    // Chronological parity: only count touches at/before this bar (live + backtest identical)
+    if (Number.isFinite(ix) && ix <= barI) tIdx.push(ix);
   }
   tIdx.sort(function (a, b) { return a - b; });
   // Invalidate touches that happened on the OLD structure (before last break)
@@ -18162,7 +18246,13 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
     }
 
     const lockSide = mssSt.allowedSide || null;
-    if (mssSt.mssActive || mssSt.waitStructure) {
+    // PROPFIRM hold (15m/1H/4H/1D): MSS must NOT zero both sides.
+    // WAIT was wiping buyDirOk+sellDirOk for long stretches → zero backtest + live trades.
+    // TL rejection path still enforces its own rules (touch/rej/fail-to-break).
+    const _propHoldMssGate = (typeof propFirmIsPropMode === 'function' && propFirmIsPropMode() &&
+      (String(tf || '').toLowerCase() === '15m' || String(tf || '').toLowerCase() === '1h' ||
+       String(tf || '').toLowerCase() === '4h' || String(tf || '').toLowerCase() === '1d'));
+    if ((mssSt.mssActive || mssSt.waitStructure) && !_propHoldMssGate) {
       if (mssSt.waitStructure) {
         buyDirOk = false;
         sellDirOk = false;
@@ -18194,18 +18284,26 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
     }
     // Sticky last-MSS: only block opposite side when structure STILL agrees with MSS
     // (was absolute — that forced sell trades while HH/HL demand was intact)
-    if (lastMssSide2 === 'SELL' && (sellStructLive || brokenBuyM || fallingM)) {
-      buyDirOk = false;
-    }
-    if (lastMssSide2 === 'BUY' && (buyStructLive || brokenSellM || risingM)) {
-      sellDirOk = false;
+    // PROPFIRM hold: do not sticky-kill the opposite side — TL rejection path needs both dirs open
+    const _propHoldMss = (typeof propFirmIsPropMode === 'function' && propFirmIsPropMode() &&
+      (String(tf || '').toLowerCase() === '15m' || String(tf || '').toLowerCase() === '1h' ||
+       String(tf || '').toLowerCase() === '4h' || String(tf || '').toLowerCase() === '1d'));
+    if (!_propHoldMss) {
+      if (lastMssSide2 === 'SELL' && (sellStructLive || brokenBuyM || fallingM)) {
+        buyDirOk = false;
+      }
+      if (lastMssSide2 === 'BUY' && (buyStructLive || brokenSellM || risingM)) {
+        sellDirOk = false;
+      }
     }
   }
   // ═══════════════════════════════════════════════════════════
-  // HARD STRUCTURE SIDE LOCK (user rule):
+  // HARD STRUCTURE SIDE LOCK (NORMAL / scalp):
   //   Market structure BUY  → only BUY allowed (no sell anywhere)
   //   Market structure SELL → only SELL allowed (no buy anywhere)
-  // MSS reinforces this; it does not override it.
+  // PROPFIRM hold (15m/1H/4H/1D): soft bias only — quality TL rejection
+  //   (touch + rejection + fail-to-break) may trade BOTH sides so the
+  //   allowed TFs are not zeroed on a one-way structure day.
   // ═══════════════════════════════════════════════════════════
   {
     const hh1 = !!(tfStruct && tfStruct.hh);
@@ -18228,15 +18326,28 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
       ((lh1 && ll1) && !brokenSell1 && !rising1) ||
       (falling1 && !rising1 && !brokenSell1)
     );
-    if (structIsBuy && !structIsSell) {
-      sellDirOk = false; // BUY structure → NO sells
+    const propHold = (typeof propFirmIsPropMode === 'function' && propFirmIsPropMode() &&
+      (String(tf || '').toLowerCase() === '15m' || String(tf || '').toLowerCase() === '1h' ||
+       String(tf || '').toLowerCase() === '4h' || String(tf || '').toLowerCase() === '1d'));
+    if (propHold) {
+      // Soft bias only: pure opposite dir still blocks the wrong side
+      if (structDir === 'SELL' && structIsSell && !structIsBuy) buyDirOk = false;
+      if (structDir === 'BUY' && structIsBuy && !structIsSell) {
+        // Prefer BUY in bull map but DO NOT kill SELL — red↓ TL rejection path stays open
+      }
+      if (structDir === 'SELL') buyDirOk = false; // pure SELL dir → no buys
+      // pure BUY dir: leave sellDirOk intact for resistance rejection
+    } else {
+      if (structIsBuy && !structIsSell) {
+        sellDirOk = false; // BUY structure → NO sells
+      }
+      if (structIsSell && !structIsBuy) {
+        buyDirOk = false; // SELL structure → NO buys
+      }
+      // Pure SELL dir always blocks buy; pure BUY dir always blocks sell
+      if (structDir === 'SELL') buyDirOk = false;
+      if (structDir === 'BUY') sellDirOk = false;
     }
-    if (structIsSell && !structIsBuy) {
-      buyDirOk = false; // SELL structure → NO buys
-    }
-    // Pure SELL dir always blocks buy; pure BUY dir always blocks sell
-    if (structDir === 'SELL') buyDirOk = false;
-    if (structDir === 'BUY') sellDirOk = false;
   }
   if (sidewaysMarket && !structAlignedBuy && !isHoldTf) buyDirOk = false;
   if (sidewaysMarket && !structAlignedSell && !fallingMarket && !isHoldTf) sellDirOk = false;
@@ -18605,7 +18716,10 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
     ? algoIsRejection(c, 'BUY', 'scalp')
     : (isHoldBar ? algoIsRejection(c, 'BUY', 'scalp')
       : (isScalpBar ? true : algoIsRejection(c, 'BUY', '')));
-  if (buyDirOk && buyRejOk && confBuy.ok) {
+  // PROPFIRM hold: conf is support — if rejection is present, allow TL path even when score is borderline
+  const buyConfPass = !!(confBuy && confBuy.ok) ||
+    (_isPropMode && isHoldBar && buyRejOk && confBuy && Number(confBuy.score) >= 10);
+  if (buyDirOk && buyRejOk && buyConfPass) {
     let tookBuy = false;
     // NORMAL 1m/3m/5m + hold: 3 TL touches NEEDED; exception = 2nd touch + STRONG rejection (BUY/SELL).
     // PROPFIRM micro: prior min-2 path.
@@ -18682,11 +18796,23 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
             smcBuy = { ok: true, reason: 'scalp structure + green↑ TL (soft SMC)' };
           }
         }
+        // PROPFIRM hold: TL quality fallback (green↑ + rejection + fail-to-break already required)
+        if (_isPropMode && !smcBuy.ok) {
+          if (!(strongRejBuy || anyRejBuy)) continue;
+          if (structBrokenBuy && structAlignedSell && !structAlignedBuy) continue;
+          smcBuy = { ok: true, reason: 'PROPFIRM green↑ TL · rejection · fail-to-break' };
+        }
         if (!smcBuy.ok) continue;
       } catch (eSmcB) {}
-      // Discount zone required with upward support TL
+      // Discount: PROPFIRM uses demand ZONE (not full swing). NORMAL hold = soft range band.
       const rng = algoRecentRange(data, i, isScalpBar ? 24 : 40);
-      if (rng && rng.hi > rng.lo) {
+      if (_isPropMode && isHoldBar) {
+        try {
+          const zlocB = (typeof algoPropFirmZoneLocation === 'function')
+            ? algoPropFirmZoneLocation(data, i, 'BUY', demand, supply, atr) : null;
+          if (zlocB && !zlocB.ok) continue;
+        } catch (eZlB) {}
+      } else if (rng && rng.hi > rng.lo) {
         const posPx = (px - rng.lo) / (rng.hi - rng.lo);
         const posC = (c.c - rng.lo) / (rng.hi - rng.lo);
         if ((typeof isHoldBar !== 'undefined' && isHoldBar) ? (posPx > 0.72 || posC > 0.72)
@@ -18716,8 +18842,8 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
       tookBuy = true;
       break;
     }
-    // Demand OB only if no TL hit — still requires rejection wick into the block
-    if (!tookBuy) {
+    // Demand OB only if no TL hit — NORMAL only. PROPFIRM buys only via green ↑ support TL.
+    if (!tookBuy && !_isPropMode) {
       for (let oi = 0; oi < demand.length; oi++) {
         const ob = demand[oi];
         if (ob == null || ob.bottom == null || ob.top == null) continue;
@@ -18774,7 +18900,10 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
     ? algoIsRejection(c, 'SELL', 'scalp')
     : (isHoldBar ? algoIsRejection(c, 'SELL', 'scalp')
       : (isScalpBar ? true : algoIsRejection(c, 'SELL', '')));
-  if (liveSellAllowed && sellRejOk && sellConfOk && !out.some(function (t) { return t.side === 'BUY'; })) {
+  // sellConfOk already includes confSell.ok; add PROPFIRM hold borderline pass with rejection
+  const sellConfPass = !!sellConfOk ||
+    (_isPropMode && isHoldBar && sellRejOk && confSell && Number(confSell.score) >= 10);
+  if (liveSellAllowed && sellRejOk && sellConfPass && !out.some(function (t) { return t.side === 'BUY'; })) {
     let tookSell = false;
     // NORMAL 1m/3m/5m + hold: 3 TL touches NEEDED; exception = 2nd touch + STRONG rejection.
     const minTLTouchesSell = (isHoldBar || isNormalMicroScalp) ? 3 : 2;
@@ -18832,7 +18961,17 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
         smcSell = algoSMCStructureConfirm(data, i, 'SELL', atr, demand, supply, tf);
         // 1m/3m: NO soft SMC — full structure required (stops random bottom sells).
         // 5m: soft only with rejection. HTF unchanged.
-        if (isNormalMicroScalp && !smcSell.ok && (structAlignedSell || structDir === 'SELL' || (tfStruct && tfStruct.lh && tfStruct.ll)) && strongRejSell) {
+        // PROPFIRM hold: full multi-bar SMC is rare on 15m–1D and was zeroing all trades.
+        // Quality path (not random): red↓ TL already validated + rejection + fail-to-break upstream.
+        // Accept when SMC ok OR (any/strong rejection on this bar + not a pure broken-SELL vacuum).
+        if (_isPropMode) {
+          if (!smcSell.ok) {
+            if (!(strongRejSell || anyRejSell)) continue;
+            // Block only if BUY structure is broken against us in a way that invalidates resistance
+            if (structBrokenSell && structAlignedBuy && !structAlignedSell) continue;
+            smcSell = { ok: true, reason: 'PROPFIRM red↓ TL · rejection · fail-to-break' };
+          }
+        } else if (isNormalMicroScalp && !smcSell.ok && (structAlignedSell || structDir === 'SELL' || (tfStruct && tfStruct.lh && tfStruct.ll)) && strongRejSell) {
           smcSell = { ok: true, reason: 'NORMAL scalp SELL structure + strong rej (soft SMC)' };
         } else if (!_isPropMode && isHoldBar && !smcSell.ok && (structAlignedSell || structDir === 'SELL' || (tfStruct && tfStruct.lh && tfStruct.ll)) && strongRejSell) {
           smcSell = { ok: true, reason: 'NORMAL hold SELL structure + strong rej (soft SMC)' };
@@ -18864,9 +19003,15 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
         if (rngS && rngS.hi > rngS.lo) {
           const posPx = (px - rngS.lo) / (rngS.hi - rngS.lo);
           const posC = (c.c - rngS.lo) / (rngS.hi - rngS.lo);
-          // 1m/3m ≥72% premium (real top). 5m ≥62%. Hold: only block extreme discount.
+          // PROPFIRM hold: ZONE premium (supply OB / local), not full-swing move.
           if (typeof isHoldBar !== 'undefined' && isHoldBar) {
-            if (posPx < 0.28 || posC < 0.28) continue;
+            if (_isPropMode) {
+              try {
+                const zloc = (typeof algoPropFirmZoneLocation === 'function')
+                  ? algoPropFirmZoneLocation(data, i, 'SELL', demand, supply, atr) : null;
+                if (zloc && !zloc.ok) continue;
+              } catch (eZlS) { if (posPx < 0.45 || posC < 0.42) continue; }
+            } else if (posPx < 0.28 || posC < 0.28) continue;
           } else if (isUltraMicroTf) {
             if (posPx < 0.72 || posC < 0.72) continue;
           } else if (isMicroScalpTf) {
@@ -18902,7 +19047,8 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
       tookSell = true;
       break;
     }
-    if (!tookSell) {
+    // PROPFIRM: no supply-OB-only SELL (must have red ↓ resistance TL — stops sells on green rising market).
+    if (!tookSell && !_isPropMode) {
       for (let oi = 0; oi < supply.length; oi++) {
         const ob = supply[oi];
         if (ob == null || ob.bottom == null || ob.top == null) continue;
@@ -19532,6 +19678,19 @@ function algoMergeNewTrades(candidates) {
               algoUpdateStatus('<span class="warn">PROPFIRM blocked ' + String(t.tf || '') +
                 ' ' + String(t.side || '') + ' — ' + (pf.reason || 'risk gate') + '</span>');
             } catch (ePf) {}
+            return;
+          }
+          // Audit zone/side consistency — reject inverted / random tags
+          const zk = String(t.zoneKind || '').toUpperCase();
+          const sd = String(t.side || '').toUpperCase();
+          if (sd === 'SELL' && (zk.indexOf('SUPPORT') >= 0 || zk.indexOf('DEMAND') >= 0)) return;
+          if (sd === 'BUY' && (zk.indexOf('RESIST') >= 0 || zk.indexOf('SUPPLY') >= 0)) return;
+          // PROPFIRM SELL must be red-TL path (not OB-only leftovers)
+          if (sd === 'SELL' && zk && zk.indexOf('OB') >= 0 && zk.indexOf('TL') < 0 &&
+              zk.indexOf('RESIST_TL') < 0) {
+            try {
+              algoUpdateStatus('<span class="warn">PROPFIRM blocked SELL — OB-only path not allowed</span>');
+            } catch (eOb) {}
             return;
           }
         }
@@ -20596,19 +20755,25 @@ async function algoScanTf(tf, mode, allowFetch) {
     }
     return row;
   });
-  window.__algoLiveScanStage = 'merge signals ' + tf;
-  const added = algoMergeNewTrades(found);
-  if (mode === 'LIVE' || mode === 'LIVE_INTRABAR') {
-    try { algoRenderDecisionAudit(candles, tf, struct.lines, struct.demand, struct.supply, found); }
-    catch (eAudit) { console.warn('[GP Algo] audit render', eAudit); }
+  // Optional skipMerge: multi-TF PROPFIRM backtest collects all TF signals first,
+  // then merges in global time order so max-1 does not starve 4H/1D after 1H fills.
+  const skipMerge = !!(window.__algoBtCollectOnly);
+  let added = 0;
+  if (!skipMerge) {
+    window.__algoLiveScanStage = 'merge signals ' + tf;
+    added = algoMergeNewTrades(found);
+    if (mode === 'LIVE' || mode === 'LIVE_INTRABAR') {
+      try { algoRenderDecisionAudit(candles, tf, struct.lines, struct.demand, struct.supply, found); }
+      catch (eAudit) { console.warn('[GP Algo] audit render', eAudit); }
+    }
+    window.__algoLiveScanStage = 'resolve open trades ' + tf;
+    try { algoResolveAllTrades(candles); } catch (eR) { console.warn('[GP Algo] resolve failed', tf, eR); }
   }
-  window.__algoLiveScanStage = 'resolve open trades ' + tf;
-  try { algoResolveAllTrades(candles); } catch (eR) { console.warn('[GP Algo] resolve failed', tf, eR); }
   window.__algoLiveScanStage = 'idle';
   return {
     added: added, scanned: candles.length, tf: tf,
     linesN: struct.linesN || 0, demN: struct.demN || 0, supN: struct.supN || 0,
-    candidates: found.length, err: null
+    candidates: found.length, found: found, err: null
   };
 }
 
@@ -20697,24 +20862,123 @@ async function algoAutoBacktestAllTfs(force) {
   const detail = [];
   try {
     algoUpdateStatus('BACKTEST [' + modeName + '] · TFs ' + tfs.join(' / ') + '…');
-    for (let i = 0; i < tfs.length; i++) {
-      const tf = tfs[i];
-      try {
-        // Yield to UI between TFs so mode switch + backtest never hangs the page
-        await new Promise(function (r) { setTimeout(r, 0); });
-        algoUpdateStatus('BACKTEST [' + modeName + '] · ' + tf + ' (' + (i + 1) + '/' + tfs.length + ')…');
-        const r = await algoScanTf(tf, 'BACKTEST', true);
-        totalAdded += (r.added || 0);
-        detail.push(tf + ':' + (r.scanned || 0) + 'bars/' + (r.candidates || 0) + 'sig/' + (r.added || 0) + 'new' + (r.err ? ' [' + r.err + ']' : ''));
-      } catch (eOne) {
-        detail.push(tf + ':ERROR ' + (eOne && eOne.message || eOne));
+    // PROPFIRM: collect all TF candidates → sort by time → merge max-1 chronologically.
+    // Fixes "only 1H has trades, 15m/4H/1D zero" caused by sequential merge starving later TFs.
+    const propCollect = (modeName === 'PROPFIRM');
+    const collected = [];
+    const candleByTf = {};
+    if (propCollect) window.__algoBtCollectOnly = true;
+    try {
+      for (let i = 0; i < tfs.length; i++) {
+        const tf = tfs[i];
+        try {
+          await new Promise(function (r) { setTimeout(r, 0); });
+          algoUpdateStatus('BACKTEST [' + modeName + '] · ' + tf + ' (' + (i + 1) + '/' + tfs.length + ')…');
+          const r = await algoScanTf(tf, 'BACKTEST', true);
+          if (propCollect && r && Array.isArray(r.found)) {
+            for (let fi = 0; fi < r.found.length; fi++) collected.push(r.found[fi]);
+            try {
+              const cndl = await algoGetCandlesForTf(tf, false, true);
+              if (Array.isArray(cndl)) candleByTf[tf] = cndl;
+            } catch (eC) {}
+          }
+          totalAdded += (r.added || 0);
+          detail.push(tf + ':' + (r.scanned || 0) + 'bars/' + (r.candidates || 0) + 'sig/' + (r.added || 0) + 'new' + (r.err ? ' [' + r.err + ']' : ''));
+        } catch (eOne) {
+          detail.push(tf + ':ERROR ' + (eOne && eOne.message || eOne));
+        }
       }
+    } finally {
+      window.__algoBtCollectOnly = false;
+    }
+    if (propCollect && collected.length) {
+      collected.sort(function (a, b) {
+        return (Number(a.ts) || 0) - (Number(b.ts) || 0);
+      });
+      algoUpdateStatus('BACKTEST [PROPFIRM] · merging ' + collected.length + ' signals chronologically…');
+      // Clear prior PROPFIRM BACKTEST rows so re-runs are clean (not stuck at 2 forever)
+      try {
+        const keep = algoLoadTrades().filter(function (t) {
+          if (!t) return false;
+          if (String(t.tradeMode || '').toUpperCase() !== 'PROPFIRM') return true;
+          if (String(t.source || '').toUpperCase() === 'BACKTEST') return false;
+          return true;
+        });
+        algoSaveTrades(keep);
+      } catch (eClr) {}
+      // Resolve-as-you-go: accept one, simulate TP/SL on its TF candles, then next.
+      // Fixes bulk-merge bug where every row stayed OPEN and max-1 blocked all but 1–2.
+      let kept = 0;
+      const openSim = [];
+      for (let ci = 0; ci < collected.length; ci++) {
+        const cand = collected[ci];
+        if (!cand) continue;
+        const cTs = Number(cand.ts) || 0;
+        // Drop simulated opens already closed before this candidate
+        for (let oi = openSim.length - 1; oi >= 0; oi--) {
+          const ot = openSim[oi];
+          if (ot.outcome === 'TP' || ot.outcome === 'SL' || ot.outcome === 'MANUAL') {
+            openSim.splice(oi, 1);
+            continue;
+          }
+          const cndl = candleByTf[String(ot.tf || '').toLowerCase()] || candleByTf[ot.tf] || [];
+          algoResolveTradeOnCandles(ot, cndl);
+          if (ot.outcome === 'TP' || ot.outcome === 'SL') {
+            // persist resolved state into ledger if already saved
+            openSim.splice(oi, 1);
+          } else if (ot.closedTs && ot.closedTs < cTs) {
+            openSim.splice(oi, 1);
+          }
+        }
+        if (openSim.length >= 1) continue; // max 1 open
+        const addedN = algoMergeNewTrades([cand]);
+        if (addedN > 0) {
+          kept += addedN;
+          // Re-load the just-saved row and resolve it
+          const logNow = algoLoadTrades();
+          let row = null;
+          for (let li = logNow.length - 1; li >= 0; li--) {
+            if (logNow[li] && logNow[li].id === cand.id) { row = logNow[li]; break; }
+          }
+          if (row) {
+            const cndl2 = candleByTf[String(row.tf || '').toLowerCase()] || candleByTf[row.tf] || [];
+            algoResolveTradeOnCandles(row, cndl2);
+            // Write back resolved fields
+            try {
+              const all = algoLoadTrades();
+              for (let uj = 0; uj < all.length; uj++) {
+                if (all[uj] && all[uj].id === row.id) {
+                  all[uj].outcome = row.outcome;
+                  all[uj].status = row.status;
+                  all[uj].exit = row.exit;
+                  all[uj].pnl = row.pnl;
+                  all[uj].closedTs = row.closedTs;
+                  all[uj].closeTs = row.closeTs;
+                  all[uj].resolvedTs = row.resolvedTs;
+                  break;
+                }
+              }
+              algoSaveTrades(all);
+            } catch (eSv) {}
+            if (!(row.outcome === 'TP' || row.outcome === 'SL')) openSim.push(row);
+          }
+        }
+      }
+      totalAdded = kept;
+      // Final resolve pass
+      const tfKeys = Object.keys(candleByTf);
+      for (let ri = 0; ri < tfKeys.length; ri++) {
+        try { algoResolveAllTrades(candleByTf[tfKeys[ri]]); } catch (eRes) {}
+      }
+      detail.push('merged:' + collected.length + 'sig→' + kept + 'kept (max-1 chrono resolve)');
     }
     algoState.histOpen = true;
     const pan = document.getElementById('algoHistoryPanel');
     if (pan) pan.style.display = 'block';
-    // History always filtered to the selected trade mode
+    // History + chart must show BACKTEST markers (plot gate uses histFilter)
+    try { algoState.histFilter = 'BACKTEST'; } catch (eHf) {}
     algoRenderLog('BACKTEST');
+    try { if (typeof drawTradingViewChart === 'function') drawTradingViewChart(); } catch (eDr) {}
     const st = algoComputeStats();
     algoUpdateStatus('<span class="ok">BACKTEST [' + modeName + '] · +' + totalAdded +
       ' new · ledger ' + algoLoadTrades().length + ' · OPEN ' + st.open +
@@ -23982,6 +24246,10 @@ function algoDrawTradesOnChart(ctx, getX, getY, chartW, topPad, chartH) {
       // when the entry bar has scrolled fully off the visible history.
       let idx = (t.barSlot != null && bySlot.has(String(Number(t.barSlot))))
         ? bySlot.get(String(Number(t.barSlot))) : -1;
+      // Direct barIndex when scanning same TF candles (backtest parity)
+      if (idx < 0 && t.barIndex != null && candleHistory && t.barIndex >= 0 && t.barIndex < candleHistory.length) {
+        if (String(t.tf || '').toLowerCase() === chartTf) idx = Number(t.barIndex);
+      }
       const stepMs = (ALGO_TF_SECONDS[chartTf] || 900) * 1000;
       if (idx < 0 && t.barSlot != null && chartSlots.length) {
         const targetSlot = Number(t.barSlot);
@@ -23990,7 +24258,7 @@ function algoDrawTradesOnChart(ctx, getX, getY, chartW, topPad, chartH) {
           const delta = Math.abs(chartSlots[si].slot - targetSlot);
           if (delta < bestDelta) { bestDelta = delta; idx = chartSlots[si].idx; }
         }
-        if (bestDelta > Math.max(stepMs * 1.25, 90000)) idx = -1;
+        if (bestDelta > Math.max(stepMs * 2.5, 180000)) idx = -1;
       }
       // Match by trade timestamp → candle that contains that time
       if (idx < 0 && t.ts && candleHistory && candleHistory.length) {
@@ -24009,18 +24277,16 @@ function algoDrawTradesOnChart(ctx, getX, getY, chartW, topPad, chartH) {
         : (t.entry != null ? t.entry : t.price)
       );
       // Last resort: find rejection candle whose high/low contains entry price
-      // (SELL plots on the rejection high bar; BUY on rejection low bar)
+      // Search FULL visible history (not only last 80) so older backtest trades still plot.
       if (idx < 0 && entry > 0 && candleHistory && candleHistory.length) {
         const isBuySide = t.side === 'BUY';
         let best = -1, bestScore = Infinity;
-        const from = Math.max(0, candleHistory.length - 80);
-        for (let ci = candleHistory.length - 1; ci >= from; ci--) {
+        for (let ci = candleHistory.length - 1; ci >= 0; ci--) {
           const c = candleHistory[ci];
           const hi = Number(c.h), lo = Number(c.l);
           if (!(hi >= lo)) continue;
-          // Entry must sit inside the bar range (with tiny tolerance)
-          if (entry > hi + 0.35 || entry < lo - 0.35) continue;
-          // Prefer bar where entry is near the rejection extreme
+          // Entry must sit inside the bar range (tolerance for gold jump / gap)
+          if (entry > hi + 2.5 || entry < lo - 2.5) continue;
           const score = isBuySide ? Math.abs(lo - entry) : Math.abs(hi - entry);
           if (score < bestScore) { bestScore = score; best = ci; }
         }
@@ -24029,16 +24295,28 @@ function algoDrawTradesOnChart(ctx, getX, getY, chartW, topPad, chartH) {
       let x;
       if (idx >= 0 && candleHistory && candleHistory.length) {
         x = getX(idx);
-      } else if (isOpen && candleHistory && candleHistory.length) {
-        // Only if entry bar unknown / scrolled away
-        x = getX(candleHistory.length - 1);
+        // Soft validate — prefer real bar match; do not drop valid backtest markers for small gaps
+        try {
+          const bar = candleHistory[idx];
+          if (bar && entry > 0) {
+            const hi = Number(bar.h) || 0, lo = Number(bar.l) || 0;
+            const pad = Math.max(3.0, (hi - lo) * 0.6, Math.abs(entry) * 0.0004);
+            if (hi > 0 && lo > 0 && (entry > hi + pad || entry < lo - pad)) {
+              // Far from this bar — try not to invent; keep open legs only if closer
+              if (!isOpen) {
+                // keep marker at matched slot anyway for history review (barSlot matched)
+                // only drop when entry is wildly off (> 1% of price)
+                if (Math.abs(entry - (hi + lo) / 2) > Math.abs(entry) * 0.012) return;
+              } else if (entry > hi + pad * 4 || entry < lo - pad * 4) return;
+            }
+          }
+        } catch (eVal) {}
       } else {
+        // Do NOT invent a marker at the live edge when entry bar is unknown
+        // (that caused "price not gone but trade plotted" on the chart).
         return;
       }
-      if (x < -40 || x > chartW + 40) {
-        if (isOpen) x = Math.max(20, chartW - 80);
-        else return;
-      }
+      if (x < -40 || x > chartW + 40) return;
       if (!(entry > 0)) return;
       // Display uses trade RR (1.5 on 1m/3m/5m, 1:2 on HTF). Prefer stored SL/TP.
       let slPx = Number(t.sl);
