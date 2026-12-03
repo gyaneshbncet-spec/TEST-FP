@@ -4084,7 +4084,7 @@ canvas#tvCanvas {
         &nbsp;&nbsp;· <b>SCALP</b> = 1m / 3m / 5m (enable Scalper Mode in Settings). Faster momentum structure allowed. SL tight to zone. Best with RR 1:1.5–1:2.<br>
         &nbsp;&nbsp;· <b>HOLD / SWING</b> = 15m / 1H / 4H (always on). Strict HH/HL or LH/LL only. Wider structure SL. Best with RR 1:2–1:4 (set in Settings / RR TARGET).<br>
         ○ <b>HTF INTERCONNECTION (how to take the trade):</b><br>
-        &nbsp;&nbsp;1. <b>1D bias is MASTER</b> — only trade in the 1D direction (BUY or SELL). Neutral 1D = no new entries.<br>
+        &nbsp;&nbsp;1. <b>1D bias is MASTER</b> — trade only in 1D direction (BUY/SELL). Neutral 1D = no entries. <b>PROPFIRM:</b> 1D sets side for all TFs; <b>no entries on 1D</b> (15m/1H/4H only). Desk SIGNAL cannot override clear 1D BULL/BEAR. Best green↑/red↓ TL in a zone wins (one trade per area).<br>
         &nbsp;&nbsp;2. Check <b>4H → 1H → 15m</b> structure alignment in the same direction (MTF DECISION / Gold Execution Monitor shows each TF).<br>
         &nbsp;&nbsp;3. Enter on the <b>active TF</b> only when THAT TF still shows matching structure (HH/HL for BUY, LH/LL for SELL) + rejection sweep of zone.<br>
         &nbsp;&nbsp;4. Scalp (1m/3m/5m) can use short momentum lean, but still cannot reverse 1D. SIDEWAYS on scalp = wait (soft block).<br>
@@ -4092,7 +4092,7 @@ canvas#tvCanvas {
         ○ <b>Practical checklist before entry:</b> 1D OK → 4H/1H not opposing hard → entry TF structure aligned → rejection + zone sweep → desk/footprint confluence → RR set → ARM + execute.<br>
         ○ <b>CANDLE CLOSING (History):</b> ON = wait bar close (safer for hold) · OFF = punch on forming bar when all rules pass (faster scalp).<br>
         ○ <b>SCALP DISCOUNT / PREMIUM:</b> BUY only support + discount · SELL only resistance + premium. No premium buys / no discount sells.<br>
-        ○ <b>MAX OPEN:</b> 4 concurrent live trades across all TFs. Same-level block ±$1.5 while OPEN.<br>
+        ○ <b>MAX OPEN:</b> 4 concurrent live (NORMAL) · PROPFIRM max 1. Same-zone block is TF-aware (15m ≈ $8) so only the <b>best TL trade</b> per area is kept.<br>
         ○ <b>ENTRY:</b> BUY only on green ↑ TL + strong structure + discount · SELL only on red ↓ TL + strong structure + premium · <b>MSS is HARD per individual TF</b> — after MSS on that TF only the new side is allowed (wait first structure, then only allowedSide until opposite MSS). Each TF independent. Candle close mandatory to finalize structure break · Tiny zones with no TP room skipped · Wider logical SL · never BUY on red / never SELL on green.<br>
         ○ <b>STRUCTURE MAP:</b> each TF scans a deep available-candle window (full history capped). Real confirmed pivots only. <b>BOTH-SIDE RECOVERY / LIQ-GRAB:</b> SHORT (HH after LL or lows swept+reclaimed) blocks SELL until clean LH/LL; LONG (LL after HH or highs swept+reclaimed) blocks BUY until clean HH/HL.<br>
         ○ <b>LIVE TRENDLINES:</b> rebuilt live (~0.7s). Only strong lines: real wick on every touch, no provisional pivots, scalp requires ≥3 touches + ≥1 mid test. Max 3 lines/side. Broken rays retire on close beyond line.<br>
@@ -15566,16 +15566,33 @@ function algoSetScalperMode(mode) {
   if (algoState.histOpen) algoRenderLog(algoState.histFilter || 'ALL');
 }
 
-/** Direction gate: 1D is the sole directional authority. 1H is supporting
- * strength only; it can strengthen/weaken confluence but can never veto 1D.
+/** Direction gate: 1D TF bias is the sole directional authority.
+ * PROPFIRM + NORMAL: if 1D is BULLISH → only BUY; if BEARISH → only SELL.
+ * Desk SIGNAL / smoothed_score must NEVER override a clear 1D bias
+ * (fixes zero trades when SIGNAL:SELL while 1D is BULLISH + green TLs).
+ * 1D is bias only in PROPFIRM — entries on 15m/1H/4H follow 1D side.
  */
 function algoHigherTfBias(dir) {
   const src = (state.tf_biases_gold && Object.keys(state.tf_biases_gold || {}).length)
     ? state.tf_biases_gold : (state.tf_biases || {});
-  // 1D MASTER = desk signal + session bias ONLY.
-  // Live 1D pivot structure (LH/LL residual) must NEVER flip the plan to SELL
-  // while SIGNAL: BUY GOLD / 1D BULLISH is on the header.
+  // 1D MASTER = 1D bias text + daily % move FIRST. Desk signal is fallback only.
   const readDailyMaster = function () {
+    // 1) True 1D bias from multi-TF desk header (BULLISH/BEARISH)
+    try {
+      const b1 = src['1d'];
+      const t = b1 ? String(b1.text || b1.bias || '').toUpperCase() : '';
+      if (t.indexOf('BULL') >= 0) return 'BUY';
+      if (t.indexOf('BEAR') >= 0) return 'SELL';
+    } catch (e2) {}
+    // 2) Session day % — strong daily move confirms bias
+    try {
+      const d = Number(state.gold_pct);
+      if (Number.isFinite(d)) {
+        if (d >= 0.15) return 'BUY';
+        if (d <= -0.15) return 'SELL';
+      }
+    } catch (e3) {}
+    // 3) Desk signal only when 1D bias is neutral/missing
     try {
       const sig = String(state.signal_text || '').toUpperCase();
       if (sig.indexOf('BUY') >= 0) return 'BUY';
@@ -15588,19 +15605,14 @@ function algoHigherTfBias(dir) {
         if (sc < -8) return 'SELL';
       }
     } catch (e1) {}
+    // 4) Soft day % fallback
     try {
-      const b1 = src['1d'];
-      const t = b1 ? String(b1.text || b1.bias || '').toUpperCase() : '';
-      if (t.indexOf('BULL') >= 0) return 'BUY';
-      if (t.indexOf('BEAR') >= 0) return 'SELL';
-    } catch (e2) {}
-    try {
-      const d = Number(state.gold_pct);
-      if (Number.isFinite(d)) {
-        if (d >= 0.06) return 'BUY';
-        if (d <= -0.06) return 'SELL';
+      const d2 = Number(state.gold_pct);
+      if (Number.isFinite(d2)) {
+        if (d2 >= 0.06) return 'BUY';
+        if (d2 <= -0.06) return 'SELL';
       }
-    } catch (e3) {}
+    } catch (e4) {}
     return 'NEUTRAL';
   };
   const read = function (key) {
@@ -18423,10 +18435,10 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
       const isBtPush = String(mode || '').toUpperCase() === 'BACKTEST';
       const tfKey = String(tf || '').toLowerCase();
       if (typeof propFirmIsPropMode === 'function' && propFirmIsPropMode()) {
-        if (tfKey === '1m' || tfKey === '3m' || tfKey === '5m') {
+        if (tfKey === '1m' || tfKey === '3m' || tfKey === '5m' || tfKey === '1d') {
           try {
             algoUpdateStatus('<span class="warn">PROPFIRM block ' + String(tf || '').toUpperCase() +
-              ' — allows 15m / 1H / 4H / 1D only</span>');
+              ' — entries on 15m / 1H / 4H only (1D = bias master)</span>');
           } catch (e0tf) {}
           return;
         }
@@ -19536,31 +19548,60 @@ function algoMergeNewTrades(candidates) {
   const log = algoLoadTrades();
   const ids = new Set(log.map(function (t) { return t && t.id; }).filter(Boolean));
   let added = 0;
+  // Gold same-zone band by TF — $1.5 was too tight so 2 trades appeared in same TL area.
+  // Prefer ONE best TL trade per zone (higher conf / more TL touches wins).
+  function sameZoneBand(tf) {
+    const k = String(tf || '').toLowerCase();
+    if (k === '1m' || k === '3m') return 3.0;
+    if (k === '5m') return 5.0;
+    if (k === '15m') return 8.0;
+    if (k === '1h') return 12.0;
+    if (k === '4h' || k === '1d') return 18.0;
+    return 8.0;
+  }
+  function tradeQuality(t) {
+    const conf = Number(t.conf) || 0;
+    const touches = Number(t.tlTouches) || Number(t.touches) || 0;
+    const rr = Number(t.rr) || 0;
+    const reason = String(t.reason || '');
+    const tlBonus = /GREEN|RED|TL|trendline/i.test(reason) ? 25 : 0;
+    const strongRej = /strong rej|fail-to-break|≥3 touch|≥ 3 touch/i.test(reason) ? 15 : 0;
+    return conf + touches * 8 + rr * 5 + tlBonus + strongRej;
+  }
   function nearDup(t) {
     const z = Number(t.zone) || Number(t.entry) || 0;
     const side = t.side;
     const slot = Number(t.barSlot) || 0;
     const tf = String(t.tf || '');
+    const band = sameZoneBand(tf);
     for (let i = 0; i < log.length; i++) {
       const e = log[i];
       if (!e || e.side !== side) continue;
       if (String(e.tf || '') !== tf) continue;
+      // Still OPEN in same zone → always block (one live per TL area)
+      const eOpen = !(e.outcome === 'TP' || e.outcome === 'SL' || e.outcome === 'MANUAL');
       const ez = Number(e.zone) || Number(e.entry) || 0;
       const es = Number(e.barSlot) || 0;
       const step = (ALGO_TF_SECONDS[tf] || 900) * 1000;
-      // One entry per side/timeframe/candle: an intrabar signal must not be
-      // re-entered when its price/zone shifts before candle close.
       if (slot && es && slot === es) return true;
-      if (Math.abs(ez - z) > 1.5) continue;
-      if (slot && es && Math.abs(slot - es) <= step * 3) return true;
-      // Legacy rows without barSlot: only dedupe within a short time window.
+      if (Math.abs(ez - z) > band) continue;
+      if (eOpen) return true; // open trade already owns this zone
+      if (slot && es && Math.abs(slot - es) <= step * 6) return true;
       const ets = Number(e.ts) || 0;
       const tts = Number(t.ts) || Date.now();
-      if ((!slot || !es) && ets && Math.abs(tts - ets) <= step * 3 && Math.abs(ez - z) <= 1.5) return true;
+      if ((!slot || !es) && ets && Math.abs(tts - ets) <= step * 6 && Math.abs(ez - z) <= band) return true;
+      // Closed trade in same zone within last 12 bars — skip unless candidate is clearly better
+      if (ets && Math.abs(tts - ets) <= step * 12) {
+        if (tradeQuality(t) <= tradeQuality(e) + 5) return true;
+      }
     }
     return false;
   }
-  (candidates || []).forEach(function (t) {
+  // Sort candidates: best TL quality first so the strongest setup claims the zone
+  const sorted = (candidates || []).slice().sort(function (a, b) {
+    return tradeQuality(b) - tradeQuality(a);
+  });
+  sorted.forEach(function (t) {
     if (!t || !t.id || ids.has(t.id)) return;
     if (nearDup(t)) return;
     // Mode TF allow-list (PROPFIRM must never keep 1m/3m/5m rows)
@@ -20857,7 +20898,7 @@ async function algoAutoBacktestAllTfs(force) {
   } catch (eSc) {}
   const tfs = (typeof algoModeAllowedTfs === 'function')
     ? algoModeAllowedTfs()
-    : (modeName === 'PROPFIRM' ? ['15m', '1h', '4h', '1d'] : ['1m', '3m', '5m', '15m', '1h', '4h', '1d']);
+    : (modeName === 'PROPFIRM' ? ['15m', '1h', '4h'] : ['1m', '3m', '5m', '15m', '1h', '4h', '1d']);
   let totalAdded = 0;
   const detail = [];
   try {
@@ -21721,8 +21762,8 @@ function algoTradeModeName() {
 function algoModeAllowedTfs() {
   const mode = algoTradeModeName();
   if (mode === 'PROPFIRM') {
-    // Prop: hold TFs only
-    return ['15m', '1h', '4h', '1d'];
+    // Prop: entries on 15m/1H/4H only. 1D = MASTER bias (direction), never entry TF.
+    return ['15m', '1h', '4h'];
   }
   // NORMAL: all engine TFs + scalper when enabled
   const base = ['5m', '15m', '1h', '4h', '1d'];
@@ -22399,12 +22440,14 @@ function propFirmBlocksNewTrade(tf) {
   if (!(room > 1)) {
     return { block: true, reason: 'Day loss room exhausted ($' + room.toFixed(0) + ' left)' };
   }
-  // PROPFIRM: only 15m / 1H / 4H / 1D may open new trades (scalp TFs deferred).
-  // NORMAL mode never reaches here (early return above) — all TFs allowed.
+  // PROPFIRM: only 15m / 1H / 4H may open. 1D = bias master, not entry.
   if (propFirmState.htfPrefer !== false) {
     const t = String(tf || '').toLowerCase();
     if (t === '1m' || t === '3m' || t === '5m') {
-      return { block: true, reason: 'PROPFIRM allows 15m / 1H / 4H / 1D only (scalp TFs deferred)' };
+      return { block: true, reason: 'PROPFIRM allows 15m / 1H / 4H only (1D = bias master)' };
+    }
+    if (t === '1d') {
+      return { block: true, reason: 'PROPFIRM: 1D is bias master only — no entries on 1D' };
     }
   }
   return { block: false, room: room };
@@ -26219,7 +26262,7 @@ if ('serviceWorker' in navigator) {
             html += row('DAY LOSS CAP', '$' + Math.round(_cap).toLocaleString() + ' · ' + (Number(propFirmState.dayLossPct)||5) + '%', '#fbbf24');
             html += row('DAY ROOM LEFT', (_hasMt5Nums ? '$' + Math.round(_room).toLocaleString() + ' · live' : 'WAITING FOR LIVE MT5 HISTORY'), _hasMt5Nums ? _roomCol : '#fb7185');
             html += row('OPEN (MT5)', String(_scan.openCount || 0) + ' · max 1', (_scan.openCount >= 1) ? '#fb7185' : '#34d399');
-            html += row('TF PREFER', '15m / 1H / 4H / 1D', '#93c5fd');
+            html += row('TF PREFER', '15m / 1H / 4H · 1D bias master', '#93c5fd');
           } catch (_eScan) {}
         }
       } catch (_eMode) {}
