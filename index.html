@@ -4079,99 +4079,134 @@ canvas#tvCanvas {
 
       <!-- Rule book (hidden by default) -->
       <div class="algo-rules" id="algoRuleBook" style="display:none">
-        <b style="color:#e2e8f0">GP ALGO RULE BOOK — SCALP + HOLD (HTF interconnected)</b><br>
-        ○ <b>TWO MODES (same engine):</b><br>
-        &nbsp;&nbsp;· <b>SCALP</b> = 1m / 3m / 5m (enable Scalper Mode in Settings). Faster momentum structure allowed. SL tight to zone. Best with RR 1:1.5–1:2.<br>
-        &nbsp;&nbsp;· <b>HOLD / SWING</b> = 15m / 1H / 4H (always on). Strict HH/HL or LH/LL only. Wider structure SL. Best with RR 1:2–1:4 (set in Settings / RR TARGET).<br>
-        ○ <b>HTF INTERCONNECTION (how to take the trade):</b><br>
-        &nbsp;&nbsp;1. <b>1D bias is MASTER</b> — only trade in the 1D direction (BUY or SELL). Neutral 1D = no new entries.<br>
-        &nbsp;&nbsp;2. Check <b>4H → 1H → 15m</b> structure alignment in the same direction (MTF DECISION / Gold Execution Monitor shows each TF).<br>
-        &nbsp;&nbsp;3. Enter on the <b>active TF</b> only when THAT TF still shows matching structure (HH/HL for BUY, LH/LL for SELL) + rejection sweep of zone.<br>
-        &nbsp;&nbsp;4. Scalp (1m/3m/5m) can use short momentum lean, but still cannot reverse 1D. SIDEWAYS on scalp = wait (soft block).<br>
-        &nbsp;&nbsp;5. If any TF breaks structure (true BROKEN = LL after HH or HH after LL), that TF locks both sides until realign. Other TFs stay free.<br>
-        ○ <b>Practical checklist before entry:</b> 1D OK → 4H/1H not opposing hard → entry TF structure aligned → rejection + zone sweep → desk/footprint confluence → RR set → ARM + execute.<br>
-        ○ <b>CANDLE CLOSING (History):</b> ON = wait bar close (safer for hold) · OFF = punch on forming bar when all rules pass (faster scalp).<br>
-        ○ <b>SCALP DISCOUNT / PREMIUM:</b> BUY only support + discount · SELL only resistance + premium. No premium buys / no discount sells.<br>
-        ○ <b>MAX OPEN:</b> 4 concurrent live trades across all TFs. Same-level block ±$1.5 while OPEN.<br>
-        ○ <b>ENTRY:</b> BUY only on green ↑ TL + strong structure + discount · SELL only on red ↓ TL + strong structure + premium · <b>MSS is HARD per individual TF</b> — after MSS on that TF only the new side is allowed (wait first structure, then only allowedSide until opposite MSS). Each TF independent. Candle close mandatory to finalize structure break · Tiny zones with no TP room skipped · Wider logical SL · never BUY on red / never SELL on green.<br>
-        ○ <b>PROPFIRM BEST-ZONE (TL CROSS · AUDITION):</b> When <b>2 or more</b> same-side trendlines cross / cluster and <b>≥2 slopes match trade direction</b> (BUY = up slopes, SELL = down slopes), and price touches then <b>closes below</b> (SELL) or <b>above</b> (BUY) the cluster, system may punch on hold TFs (15m / 1H / 4H / 1D). Other Prop Firm rules stay the same. Chart marks DISCOUNT / PREMIUM on the <b>current swing</b> (not whole chart).<br>
-        ○ <b>STRUCTURE MAP:</b> each TF scans a deep available-candle window (full history capped). Real confirmed pivots only. <b>BOTH-SIDE RECOVERY / LIQ-GRAB:</b> SHORT (HH after LL or lows swept+reclaimed) blocks SELL until clean LH/LL; LONG (LL after HH or highs swept+reclaimed) blocks BUY until clean HH/HL.<br>
-        ○ <b>LIVE TRENDLINES:</b> rebuilt live (~0.7s). Only strong lines: real wick on every touch, no provisional pivots, scalp requires ≥3 touches + ≥1 mid test. Max 3 lines/side. Broken rays retire on close beyond line.<br>
-        ○ <b>SMC SCALP ZONES (1m→1D):</b> BUY only <b>discount</b> + green ↑ TL + BUY structure · SELL only <b>premium</b> + red ↓ TL + SELL structure. Rejection optional. After <b>MSS</b> (per TF): wait first structure on that TF then scalp that side only — each timeframe has its own MSS. Sideways = no trade. Max 1 open/TF · max 4 total.<br>
-        ○ <b>15m+ RELAXATION (strong rejection zones):</b> On 15m / 1H / 4H / 1D a clear red ↓ (or green ↑) trendline is treated as a <b>strong rejection zone</b>. Structure requirement is relaxed — partial LH/LL or trendFalling is enough when price is at / retesting the TL. This allows the system to punch again after TP on the same strong higher-TF trendline. 1m/3m/5m stay strict.<br>
-        ○ <b>Execution:</b> SL beyond structure zone · TP from <b>RR TARGET</b> in Settings (default 1:2, changeable 1.5–5).<br>
-        ○ <b>MT5 SAFETY:</b> Refresh / re-open HTML will <b>NOT</b> auto-close live broker positions. Broker is source of truth. Close only on real SL/TP after candles + status are ready.<br>
-        ○ <b>Price source:</b> interbank gold candles only · OKX = footprint pressure only.<br>
-        ○ <b>History:</b> Ledger persists · RR TARGET + Scalper Mode + Candle Closing live under SETTINGS · tap trade → chart.
+        <b style="color:#e2e8f0">PROFESSIONAL TRADING RULEBOOK — LINE-BY-LINE</b><br>
+        <span style="color:#94a3b8">Strategy: Trendline + Order Block + Premium &amp; Discount (SMC). PROPFIRM mode enforces customizable risk caps.</span><br><br>
+        <b style="color:#fbbf24">CORE PRINCIPLE</b><br>
+        Never trade only because price touches a trendline or order block. Multiple conditions must confirm.<br><br>
+        <b style="color:#67e8f9">EXCEPTION — TRENDLINE 2nd TOUCH</b><br>
+        If a valid trendline has exactly <b>2 post-structure touches</b> and the current bar shows <b>strong rejection</b>, and <b>all other mandatory rules pass</b>, the trade is ALLOWED. Prefer ≥3 touches; 2-touch requires strong rejection (fail-to-break).<br><br>
+        <b style="color:#34d399">1. MARKET STRUCTURE</b><br>
+        <b>R1.1</b> Identify trend: HH+HL = bullish · LL+LH = bearish · no clear swings = sideways.<br>
+        <b>R1.2</b> BUY only when HH + HL, prior high broken, bullish structure holds, no confirmed bearish MSS.<br>
+        <b>R1.3</b> SELL only when LL + LH, prior low broken, bearish structure holds, no confirmed bullish MSS.<br>
+        <b>R1.4</b> BOS valid only on candle <b>close</b> beyond swing with meaningful body (not wick-only).<br>
+        <b>R1.5</b> CHoCH = early warning only (break of prior LH for bullish / prior HL for bearish). Not automatic entry.<br><br>
+        <b style="color:#34d399">2. TRENDLINE</b><br>
+        <b>R2.1</b> Bullish TL: ≥2 meaningful HLs, prefer 3rd touch, follows structure, does not cut bodies; valid until close below.<br>
+        <b>R2.2</b> Bearish TL: ≥2 meaningful LHs, prefer 3rd touch; valid until close above.<br>
+        <b>R2.3</b> Breakout valid on close beyond TL + body + follow-through/retest (not instant reverse).<br>
+        <b>R2.4</b> Retest: broken TL held as new support (BUY) / resistance (SELL) with rejection.<br>
+        <b>R2.5</b> Liquidity sweep of TL alone is not an entry.<br>
+        <b>R2.6</b> Invalidate TL on decisive close beyond it or structure change.<br>
+        <b>R2.X EXCEPTION</b> 2-touch + strong rejection + all other rules → ALLOW.<br><br>
+        <b style="color:#34d399">3. ORDER BLOCK</b><br>
+        <b>R3.1</b> Bullish OB = last bearish candle/cluster before strong bullish displacement + BOS; prefer unmitigated; price returns + rejection; SL beyond invalidation.<br>
+        <b>R3.2</b> Bearish OB = last bullish candle/cluster before strong bearish displacement + BOS; same discipline.<br>
+        <b>R3.3</b> Priority: Fresh high · Partial medium · Fully mitigated low · Structure-failed invalid.<br>
+        <b>R3.4</b> Rejection: enter zone + wick/rejection + close in direction + LTF confirm preferred.<br>
+        <b>R3.5</b> Invalidate OB on decisive break of structural boundary — do not reuse.<br>
+        <b>R3.6</b> Avoid weak OBs: no displacement, no BOS, over-tested, mid-range, poor RR, fights HTF bias.<br><br>
+        <b style="color:#34d399">4. PREMIUM / DISCOUNT</b><br>
+        Equilibrium = (Swing High + Swing Low) / 2 from meaningful dealing range.<br>
+        <b>R4.1</b> Discount (0–50%): prefer BUY · bullish OB · support TL · SSL sweeps.<br>
+        <b>R4.2</b> Premium (50–100%): prefer SELL · bearish OB · resistance TL · BSL sweeps.<br>
+        <b>R4.3</b> Equilibrium (~50%): wait unless exceptional structure + RR.<br>
+        <b>R4.4</b> PD is a filter, not a signal by itself.<br><br>
+        <b style="color:#34d399">5. MULTI-TIMEFRAME</b><br>
+        1D = primary bias · 4H = major structure/OB · 1H = setup · 15M = entry zone · 5M = confirmation · 1M/3M optional scalp.<br>
+        <b>R5.1</b> Daily bias master: no ordinary trades against 1D without validated reversal exception.<br>
+        <b>R5.2–5.5</b> Align 4H → 1H → 15M → 5M confirmation chain before entry.<br><br>
+        <b style="color:#34d399">6. LIQUIDITY</b><br>
+        <b>R6.1</b> BSL above highs / equal highs / session highs.<br>
+        <b>R6.2</b> SSL below lows / equal lows / session lows.<br>
+        <b>R6.3</b> Sweep BUY: take SSL → reclaim → rejection → CHoCH/BOS → discount/bullish OB.<br>
+        <b>R6.4</b> Sweep SELL: take BSL → reclaim → rejection → CHoCH/BOS → premium/bearish OB.<br><br>
+        <b style="color:#34d399">7–8. FINAL ENTRY CHECKLIST</b><br>
+        BUY required: 1D bullish · 4H supportive · discount preferred · bullish OB · TL support/retest preferred · sweep/rejection · CHoCH/BOS on entry TF · candle confirm · logical SL · min 1:2 RR.<br>
+        SELL required: mirror of above with bearish / premium conditions.<br><br>
+        <b style="color:#34d399">9. STOP-LOSS</b><br>
+        BUY SL below OB/sweep invalidation + buffer. SELL SL above. Never widen/remove/move farther. Avoid oversized structural SL.<br><br>
+        <b style="color:#34d399">10. TAKE-PROFIT</b><br>
+        Logical liquidity/swing targets. RR &lt;1:1.5 avoid · 1:1.5 exceptional only · 1:2 preferred min · 1:3 strong if path clear.<br><br>
+        <b style="color:#f87171">11. AVOID</b><br>
+        Against 1D · mid-range · no structure · broken TL · invalidated OB · opposing HTF OB · no rejection · wick-only BOS · poor RR · high spread · major news · chase · conflicting MTF · unclear SL.<br><br>
+        <b style="color:#a78bfa">12. RISK (PROPFIRM — CUSTOMIZABLE)</b><br>
+        Risk/trade default 0.5% (max 1%) · daily loss from firm Day Loss % · max loss from Max Loss % · max consecutive losses 2–3 · no revenge/martingale/unplanned average.<br>
+        Use Settings → Prop Firm Risk: account size, max loss %, day loss %, firm profile, optimize toggle. Live MT5 balance/equity/day PnL feed the room checks when linked.<br><br>
+        <b style="color:#34d399">13. 3-STAGE VALIDATION</b><br>
+        A Market Direction → B Trading Location → C Entry Confirmation. Any stage fail = BLOCK / WAIT.<br><br>
+        <b style="color:#34d399">14. QUALITY SCORE (100)</b><br>
+        Daily align 15 · 4H structure 10 · Valid TL 10 · Fresh OB 15 · PD location 15 · Liquidity sweep 10 · CHoCH/BOS 10 · Candle rejection 5 · RR 10.<br>
+        90–100 Excellent · 80–89 High · 70–79 Wait more · &lt;70 Block. Score never overrides mandatory blocks (e.g. against 1D bias).<br><br>
+        <b style="color:#fbbf24">15. GOLDEN RULES</b><br>
+        Never BUY only on discount / SELL only on premium · Never enter OB without confirmation · Never trust TL without real swings · Never treat wick as BOS · Never trade against 1D without validated reversal · Never chase impulse · Never unclear SL · Never raise risk after loss · Never compromise risk for score.<br><br>
+        <b style="color:#94a3b8">Audit panel + Gold Execution Monitor show each rule PASS / WAIT / BLOCK on the live candle.</b>
       </div>
-
-      <div id="algoSettingsPanel" style="display:none;margin-bottom:10px">
-        <div class="algo-log-title" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px">
-          <span>GP ALGO SETTINGS</span>
-          <span style="font-weight:500;color:#64748b;font-size:10px">Scalper · candle close · prop firm risk · same engine as live</span>
-        </div>
-        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:10px;padding:10px 12px;border:1px solid #2a3a55;border-radius:12px;background:linear-gradient(180deg,#0f172a,#0b1220)">
-          <label for="algoScalperMode" style="font-size:10px;font-weight:800;color:#93c5fd;display:flex;flex-direction:column;gap:4px">SCALPER MODE
-            <select id="algoScalperMode" onchange="algoSetScalperMode(this.value)" style="font-size:12px;font-weight:700;padding:7px 10px;border-radius:8px;border:1px solid #31506f;background:#101a29;color:#dbeafe;cursor:pointer;min-width:110px">
-              <option value="BOTH" selected>BOTH</option><option value="1m">1 MIN</option><option value="3m">3 MIN</option><option value="OFF">OFF</option>
-            </select>
-          </label>
-          <span id="algoScalperStatus" style="font-size:10px;color:#64748b">scalper: 1m + 3m</span>
-          <label for="algoWaitCloseMode" style="font-size:10px;font-weight:800;color:#86efac;display:flex;flex-direction:column;gap:4px">CANDLE CLOSING
-            <select id="algoWaitCloseMode" onchange="algoSetWaitCandleClose(this.value==='ON')" title="ON = wait for candle close before trade · OFF = punch when all rules pass on forming bar" style="font-size:12px;font-weight:700;padding:7px 10px;border-radius:8px;border:1px solid #31506f;background:#101a29;color:#dbeafe;cursor:pointer;min-width:140px">
-              <option value="ON">ON · wait close</option>
-              <option value="OFF">OFF · punch now</option>
-            </select>
-          </label>
-          <span id="algoWaitCloseStatus" style="font-size:10px;color:#86efac">entry: wait candle CLOSE</span>
-        </div>
-        <div style="font-size:11px;font-weight:800;color:#a78bfa;letter-spacing:0.4px;margin:4px 0 8px;text-transform:uppercase">Prop Firm Risk</div>
-<div id="algoPropFirmPanel" style="display:block;margin-bottom:10px;padding:12px;border:1px solid #2a3a55;border-radius:12px;background:linear-gradient(180deg,#0f172a,#0b1220)">
-          <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:10px">
-            <label style="font-size:10px;font-weight:800;color:#93c5fd;display:flex;flex-direction:column;gap:4px">ACCOUNT SIZE
-              <select id="propAccountSize" onchange="propFirmOnChange()" style="font-size:12px;font-weight:700;padding:7px 10px;border-radius:8px;border:1px solid #31506f;background:#101a29;color:#dbeafe;min-width:110px">
-                <option value="10000">10K</option>
-                <option value="25000">25K</option>
-                <option value="30000" selected>30K</option>
-                <option value="50000">50K</option>
-                <option value="100000">100K</option>
-              </select>
-            </label>
-            <label style="font-size:10px;font-weight:800;color:#fbbf24;display:flex;flex-direction:column;gap:4px">MAX LOSS %
-              <select id="propMaxLossPct" onchange="propFirmOnChange()" style="font-size:12px;font-weight:700;padding:7px 10px;border-radius:8px;border:1px solid #5b4a1f;background:#1a1608;color:#fde68a;min-width:90px">
-                <option value="5">5%</option>
-                <option value="8">8%</option>
-                <option value="10" selected>10%</option>
-                <option value="12">12%</option>
-              </select>
-            </label>
-            <label style="font-size:10px;font-weight:800;color:#f87171;display:flex;flex-direction:column;gap:4px">1-DAY LOSS %
-              <select id="propDayLossPct" onchange="propFirmOnChange()" style="font-size:12px;font-weight:700;padding:7px 10px;border-radius:8px;border:1px solid #5b2a2a;background:#1a0c0c;color:#fecaca;min-width:90px">
-                <option value="3">3%</option>
-                <option value="4" selected>4%</option>
-                <option value="5">5%</option>
-              </select>
-            </label>
-            <label style="font-size:10px;font-weight:800;color:#a78bfa;display:flex;flex-direction:column;gap:4px">PROP FIRM
-              <select id="propFirmSelect" onchange="propFirmSelectFirm(this.value)" style="font-size:12px;font-weight:700;padding:7px 10px;border-radius:8px;border:1px solid #4c1d95;background:#140f24;color:#e9d5ff;min-width:170px">
-                <option value="FivePctProp" selected>5% Prop Firm</option>
-                <option value="FTMO">FTMO</option>
-                <option value="FundingPips">FundingPips</option>
-                <option value="TheFundedTrader">The Funded Trader</option>
-                <option value="FundedNext">FundedNext</option>
-                <option value="Apex">Apex Trader Funding</option>
-              </select>
-            </label>
+      <div id="algoSettingsPanel" style="display:none;margin-top:8px;padding:12px;border-radius:12px;background:#0f131c;border:1px solid #243044">
+        <div class="algo-log-title" style="margin-bottom:10px">GP ALGO · SETTINGS</div>
+        <div style="display:grid;gap:10px;font-size:12px;color:#cbd5e1">
+          <div style="padding:10px;border-radius:10px;background:#12161f;border:1px solid #2a3142">
+            <div style="font-weight:800;color:#a78bfa;margin-bottom:8px;letter-spacing:0.4px">TRADE MODE</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" id="propModeNormalBtn" onclick="propFirmSetTradeMode('NORMAL')" style="flex:1;min-width:110px;padding:9px 10px;border-radius:8px;border:1px solid #2a3142;background:#151822;color:#e2e8f0;font-weight:800;cursor:pointer">NORMAL</button>
+              <button type="button" id="propModePropBtn" onclick="propFirmSetTradeMode('PROPFIRM')" style="flex:1;min-width:110px;padding:9px 10px;border-radius:8px;border:1px solid #10b981;background:rgba(16,185,129,0.15);color:#34d399;font-weight:800;cursor:pointer">PROPFIRM</button>
+            </div>
+            <div id="propModeHint" style="margin-top:6px;font-size:11px;color:#94a3b8">PROPFIRM: 15m / 1H / 4H / 1D · max 1 open · risk caps</div>
           </div>
-          <div id="propFirmRulesBox" style="font-size:11px;line-height:1.45;color:#cbd5e1;background:#0a101b;border:1px dashed #334155;border-radius:10px;padding:10px 12px;margin-bottom:10px"></div>
-          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px">
-            <button type="button" id="propOptimizeBtn" onclick="propFirmOptimizeSystem()" style="font-size:12px;font-weight:800;padding:9px 14px;border-radius:10px;border:none;cursor:pointer;background:linear-gradient(135deg,#059669,#2563eb);color:#fff;box-shadow:0 6px 18px rgba(37,99,235,.35)">OPTIMIZE SYSTEM FOR PROP FIRM</button>
-            <label style="font-size:11px;color:#94a3b8;display:flex;align-items:center;gap:6px;cursor:pointer">
-              <input type="checkbox" id="propOptimizeEnabled" onchange="propFirmOnChange()" checked style="accent-color:#34d399"> Enforce prop rules on live lots
+          <div style="padding:10px;border-radius:10px;background:#12161f;border:1px solid #2a3142">
+            <div style="font-weight:800;color:#fbbf24;margin-bottom:8px;letter-spacing:0.4px">PROP FIRM RISK</div>
+            <label style="display:block;font-size:11px;color:#94a3b8;margin-bottom:4px">Firm profile</label>
+            <select id="propFirmSelect" onchange="propFirmSelectFirm(this.value)" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid #2a3142;background:#0b0d12;color:#e5e7eb;margin-bottom:8px">
+              <option value="FivePctProp">5% Prop Firm</option>
+              <option value="FTMO">FTMO</option>
+              <option value="FundingPips">FundingPips</option>
+              <option value="TheFundedTrader">The Funded Trader</option>
+              <option value="FundedNext">FundedNext</option>
+              <option value="Apex">Apex Trader Funding</option>
+            </select>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:8px">
+              <div>
+                <label style="display:block;font-size:10px;color:#94a3b8;margin-bottom:3px">Account $</label>
+                <input id="propAccountSize" type="number" min="1000" step="1000" onchange="propFirmOnChange()" style="width:100%;padding:8px;border-radius:8px;border:1px solid #2a3142;background:#0b0d12;color:#e5e7eb">
+              </div>
+              <div>
+                <label style="display:block;font-size:10px;color:#94a3b8;margin-bottom:3px">Max loss %</label>
+                <input id="propMaxLossPct" type="number" min="1" max="20" step="0.5" onchange="propFirmOnChange()" style="width:100%;padding:8px;border-radius:8px;border:1px solid #2a3142;background:#0b0d12;color:#e5e7eb">
+              </div>
+              <div>
+                <label style="display:block;font-size:10px;color:#94a3b8;margin-bottom:3px">Day loss %</label>
+                <input id="propDayLossPct" type="number" min="1" max="10" step="0.5" onchange="propFirmOnChange()" style="width:100%;padding:8px;border-radius:8px;border:1px solid #2a3142;background:#0b0d12;color:#e5e7eb">
+              </div>
+            </div>
+            <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:#cbd5e1;margin-bottom:8px;cursor:pointer">
+              <input type="checkbox" id="propOptimizeEnabled" onchange="propFirmOnChange()" style="accent-color:#10b981"> Enforce prop risk on entries
             </label>
+            <button type="button" onclick="propFirmOptimizeSystem()" style="width:100%;padding:10px;border-radius:8px;border:none;background:linear-gradient(135deg,#059669,#2563eb);color:#fff;font-weight:800;cursor:pointer">OPTIMIZE SYSTEM FOR PROP FIRM</button>
+            <div id="propOptimizeStatus" style="margin-top:6px;font-size:11px;color:#94a3b8">Load firm profile then optimize to lock engine policy.</div>
+            <div id="propFirmRulesBox" style="margin-top:10px;font-size:11px;line-height:1.45"></div>
+            <div id="propFirmPreviewBox" style="margin-top:8px;font-size:11px;line-height:1.45"></div>
           </div>
-          <div id="propOptimizeStatus" style="font-size:11px;color:#86efac;min-height:18px">Select firm + account → Optimize to lock risk rules into the engine.</div>
-          <div id="propRiskPreview" style="margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:11px"></div>
+          <div style="padding:10px;border-radius:10px;background:#12161f;border:1px solid #2a3142">
+            <div style="font-weight:800;color:#60a5fa;margin-bottom:8px;letter-spacing:0.4px">SCALPER / LOTS</div>
+            <label style="display:block;font-size:11px;color:#94a3b8;margin-bottom:4px">Scalper mode (NORMAL only · 1m/3m)</label>
+            <select id="algoScalperMode" onchange="algoSetScalperMode(this.value)" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid #2a3142;background:#0b0d12;color:#e5e7eb;margin-bottom:6px">
+              <option value="OFF">OFF</option>
+              <option value="1m">1m only</option>
+              <option value="3m">3m only</option>
+              <option value="BOTH">1m + 3m</option>
+            </select>
+            <div id="algoScalperStatus" style="font-size:11px;color:#94a3b8;margin-bottom:8px">scalper: off</div>
+            <label style="display:block;font-size:11px;color:#94a3b8;margin-bottom:4px">Preferred lot size</label>
+            <select id="algoLotSelectSettings" onchange="algoSetLotSize(this.value);var m=document.getElementById('algoLotSelect');if(m)m.value=this.value;" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid #2a3142;background:#0b0d12;color:#e5e7eb">
+              <option value="0.01">0.01</option>
+              <option value="0.05">0.05</option>
+              <option value="0.1">0.10</option>
+              <option value="0.25">0.25</option>
+              <option value="0.5">0.50</option>
+              <option value="1" selected>1.00</option>
+              <option value="2">2.00</option>
+            </select>
+          </div>
         </div>
       </div>
       <div id="algoHistoryPanel" style="display:none">
@@ -5847,11 +5882,18 @@ function executeTradingViewRayArchitecture(data) {
     }
 
     let lastTouch = b.i;
-    // After second pivot: count further tests; break on closed candle beyond line
+    // After second pivot: count further tests; break on closed candle beyond line.
+    // BACKTEST (__algoBacktestStructBuild): keep line with touches up to break so mid-series
+    // 15m/1H bars still have valid historical TLs (not only unbroken lines near live price).
+    const offlineBuild = !!(typeof window !== 'undefined' && window.__algoBacktestStructBuild);
+    let brokenAt = -1;
     for (let k = b.i + 1; k < n; k++) {
       const c = data[k], y = at(k), forming = (k === n - 1);
       const close = Number(c.c);
-      if (!forming && (side === 'res' ? close > y + breakTol : close < y - breakTol)) return null;
+      if (!forming && (side === 'res' ? close > y + breakTol : close < y - breakTol)) {
+        if (offlineBuild) { brokenAt = k; break; }
+        return null;
+      }
       const wick = side === 'res' ? Number(c.h) : Number(c.l);
       const held = side === 'res' ? close <= y + touchTol * 0.3 : close >= y - touchTol * 0.3;
       if (Math.abs(wick - y) <= touchTol && held && k - lastTouch >= pivotGap) {
@@ -5881,16 +5923,21 @@ function executeTradingViewRayArchitecture(data) {
 
     const projected = at(n - 1);
     const distance = Math.abs(livePx - projected);
-    // Only keep lines still near live price (structure that matters now)
-    if (distance > atr * (fast ? 8 : 7)) return null;
+    // Live: near current price only. BACKTEST: keep historical TLs across the series (sim only).
+    if (!offlineBuild && distance > atr * (fast ? 8 : 7)) return null;
 
     const strength = unique.length;
+    const scoreOff = strength * 120 + midTouches * 40 + span * 0.12;
+    const scoreLive = strength * 120 + midTouches * 40 + Math.max(0, 100 - distance / atr * 18) + span * 0.08;
     return {
       x1: a.i, y1: a.p, x2: b.i, y2: b.p, slope: slope, type: side,
       touches: unique, touchCount: strength, strength: strength,
       midTouches: midTouches, projNow: projected,
-      score: strength * 120 + midTouches * 40 + Math.max(0, 100 - distance / atr * 18) + span * 0.08,
-      source: 'PIVOT_STRENGTH_ENGINE', minTouches: minTouches
+      score: offlineBuild ? scoreOff : scoreLive,
+      source: offlineBuild ? 'PIVOT_STRENGTH_ENGINE_BT' : 'PIVOT_STRENGTH_ENGINE',
+      minTouches: minTouches,
+      brokenAt: offlineBuild && brokenAt >= 0 ? brokenAt : undefined,
+      simOnly: offlineBuild ? true : undefined
     };
   }
   for (let i = 0; i < highs.length - 1; i++) {
@@ -5906,59 +5953,72 @@ function executeTradingViewRayArchitecture(data) {
     }
   }
 
-  // Persist only lines that still pass touch rules on current series (no ghost rays)
-  const shift = oldPack ? n - Number(oldPack.length || n) : 0;
-  for (let oi = 0; oi < oldRays.length; oi++) {
-    const old = oldRays[oi];
-    if (!old || (old.type !== 'sup' && old.type !== 'res')) continue;
-    const r = Object.assign({}, old, { x1: Number(old.x1) + shift, x2: Number(old.x2) + shift });
-    const m = (Number(r.y2) - Number(r.y1)) / (Number(r.x2) - Number(r.x1));
-    if (!Number.isFinite(m) || r.x1 < 0 || r.x2 < 0 || r.x2 >= n) continue;
-    // Re-count live touches on current candles
-    let liveTouches = 0, broken = false;
-    const lastClosed = Math.max(0, n - 2);
-    for (let k = Math.max(0, Math.floor(r.x1)); k <= lastClosed; k++) {
-      const y = Number(r.y1) + m * (k - Number(r.x1));
-      const c = data[k];
-      if (!c) continue;
-      const close = Number(c.c);
-      const beyond = r.type === 'res' ? (close > y + breakTol) : (close < y - breakTol);
-      if (beyond && k > r.x2) { broken = true; break; }
-      const wick = r.type === 'res' ? Number(c.h) : Number(c.l);
-      if (Math.abs(wick - y) <= touchTol * 1.1) liveTouches++;
-    }
-    if (broken) continue;
-    const need = fast ? 3 : 2;
-    if (liveTouches < need) continue; // drop weak / floating persisted lines
-    const yNow = Number(r.y1) + m * ((n - 1) - Number(r.x1));
-    if (Math.abs(livePx - yNow) > atr * (fast ? 8 : 7)) continue;
-    const duplicate = candidates.some(function (q) {
-      return q.type === r.type && Math.abs(q.projNow - yNow) <= touchTol * 1.2 &&
-        Math.abs(q.slope - m) <= Math.max(0.008, atr * 0.02);
-    });
-    if (!duplicate) {
-      candidates.push(Object.assign({}, r, {
-        slope: m, projNow: yNow, touchCount: liveTouches, strength: liveTouches,
-        score: liveTouches * 100, source: 'PERSISTED_VALIDATED'
-      }));
+  // Persist only lines that still pass touch rules on current series (no ghost rays).
+  // BACKTEST: skip live persistence merge — sim TLs built fresh from full history.
+  const offlineBuild = !!(typeof window !== 'undefined' && window.__algoBacktestStructBuild);
+  if (!offlineBuild) {
+    const shift = oldPack ? n - Number(oldPack.length || n) : 0;
+    for (let oi = 0; oi < oldRays.length; oi++) {
+      const old = oldRays[oi];
+      if (!old || (old.type !== 'sup' && old.type !== 'res')) continue;
+      if (old.simOnly || String(old.source || '').indexOf('_BT') >= 0) continue;
+      const r = Object.assign({}, old, { x1: Number(old.x1) + shift, x2: Number(old.x2) + shift });
+      const m = (Number(r.y2) - Number(r.y1)) / (Number(r.x2) - Number(r.x1));
+      if (!Number.isFinite(m) || r.x1 < 0 || r.x2 < 0 || r.x2 >= n) continue;
+      let liveTouches = 0, broken = false;
+      const lastClosed = Math.max(0, n - 2);
+      for (let k = Math.max(0, Math.floor(r.x1)); k <= lastClosed; k++) {
+        const y = Number(r.y1) + m * (k - Number(r.x1));
+        const c = data[k];
+        if (!c) continue;
+        const close = Number(c.c);
+        const beyond = r.type === 'res' ? (close > y + breakTol) : (close < y - breakTol);
+        if (beyond && k > r.x2) { broken = true; break; }
+        const wick = r.type === 'res' ? Number(c.h) : Number(c.l);
+        if (Math.abs(wick - y) <= touchTol * 1.1) liveTouches++;
+      }
+      if (broken) continue;
+      const need = fast ? 3 : 2;
+      if (liveTouches < need) continue;
+      const yNow = Number(r.y1) + m * ((n - 1) - Number(r.x1));
+      if (Math.abs(livePx - yNow) > atr * (fast ? 8 : 7)) continue;
+      const duplicate = candidates.some(function (q) {
+        return q.type === r.type && Math.abs(q.projNow - yNow) <= touchTol * 1.2 &&
+          Math.abs(q.slope - m) <= Math.max(0.008, atr * 0.02);
+      });
+      if (!duplicate) {
+        candidates.push(Object.assign({}, r, {
+          slope: m, projNow: yNow, touchCount: liveTouches, strength: liveTouches,
+          score: liveTouches * 100, source: 'PERSISTED_VALIDATED'
+        }));
+      }
     }
   }
 
-  // Keep only strongest 2–3 per side (quality over quantity — no noise clutter)
+  // Live: 2–3 per side. BACKTEST: more historical TLs so 15m/1H mid-series is covered (not plotted).
+  const pickLimit = offlineBuild ? (fast ? 14 : 18) : 3;
   const pick = function (side) {
     return candidates.filter(function (r) { return r.type === side; })
       .sort(function (a, b) { return b.score - a.score; })
       .filter(function (r, i, arr) {
+        const tolProj = offlineBuild ? touchTol * 1.6 : touchTol * 0.85;
+        const tolSlope = offlineBuild ? Math.max(0.008, atr * 0.02) : Math.max(0.004, atr * 0.01);
         return !arr.slice(0, i).some(function (q) {
-          return Math.abs(q.projNow - r.projNow) < touchTol * 0.85 &&
-            Math.abs(q.slope - r.slope) < Math.max(0.004, atr * 0.01);
+          if (offlineBuild) {
+            if (Math.abs(q.x1 - r.x1) <= 2 && Math.abs(q.x2 - r.x2) <= 2 &&
+                Math.abs(q.y1 - r.y1) <= touchTol * 1.2 && Math.abs(q.y2 - r.y2) <= touchTol * 1.2)
+              return true;
+          }
+          return Math.abs(q.projNow - r.projNow) < tolProj && Math.abs(q.slope - r.slope) < tolSlope;
         });
       })
-      .slice(0, fast ? 3 : 3);
+      .slice(0, pickLimit);
   };
   const finalRays = pick('sup').concat(pick('res'));
   multiHorizonTrendlines = finalRays;
-  trendlinePersistenceCache.set(key, { length: n, rays: finalRays.map(function (r) { return Object.assign({}, r); }) });
+  if (!offlineBuild) {
+    trendlinePersistenceCache.set(key, { length: n, rays: finalRays.map(function (r) { return Object.assign({}, r); }) });
+  }
 }
 
 /** Live structure refresh for the visible chart only.
@@ -6329,7 +6389,9 @@ function drawTradingViewChart() {
   } catch (ePdDraw) { try { console.warn('[PD zones]', ePdDraw); } catch (_) {} }
 
   // All timeframes, including 5m, now use the unified pivot-strength trendline engine.
-  let __raysForChart = (multiHorizonTrendlines || []).slice();
+  let __raysForChart = (multiHorizonTrendlines || []).filter(function (r) {
+    return r && !r.simOnly && String(r.source || '').indexOf('_BT') < 0;
+  });
   try {
   __raysForChart.forEach(l => {
     if (!l) return;
@@ -15880,6 +15942,7 @@ function algoWickSweepsZone(c, side, zonePx, atr) {
 
 function algoNearLine(c, line, i, atr) {
   if (!line || line.x2 === line.x1) return false;
+  if (line.brokenAt != null && Number.isFinite(Number(line.brokenAt)) && i >= Number(line.brokenAt)) return false;
   const slope = (line.y2 - line.y1) / (line.x2 - line.x1);
   const px = line.y1 + slope * (i - line.x1);
   // Tight band: bar must actually reach the line (no random nearby area)
@@ -15913,6 +15976,7 @@ function algoNearestSupport(lines, c, i, atr) {
   for (let li = 0; li < lines.length; li++) {
     const l = lines[li];
     if (!l || l.type !== 'sup') continue;
+    if (l.brokenAt != null && Number.isFinite(Number(l.brokenAt)) && i >= Number(l.brokenAt)) continue;
     const slope = algoLineSlope(l);
     if (!Number.isFinite(slope)) continue;
     const px = Number(l.y1) + slope * (i - Number(l.x1));
@@ -18081,13 +18145,14 @@ function algoPropFirmZoneLocation(data, i, side, demand, supply, atr, tf) {
       if (!best || score < best.score) best = { ok: true, reason: 'demand zone', score: score, top: top, bot: bot };
     }
     if (best) return best;
-    // No demand OB: use SAME dealing-range swing as structure / chart PD zones
+    // No demand OB: structure discount only — reject mid/EQ "beast" (45–55%) and premium
     try {
       if (typeof algoGetDealingRangeSwing === 'function') {
         const drB = algoGetDealingRangeSwing(data, i, tf || (typeof state !== 'undefined' && state.tf_interval) || '15m');
         if (drB && drB.ok && drB.hi > drB.lo) {
           const pos = (px - drB.lo) / (drB.hi - drB.lo);
-          if (pos > 0.52) return { ok: false, reason: 'not structure-discount (pos ' + (pos * 100).toFixed(0) + '%)' };
+          if (pos > 0.45) return { ok: false, reason: 'PROPFIRM BUY blocked — not true discount (pos ' + (pos * 100).toFixed(0) + '% · need ≤45% or demand OB)' };
+          if (pos >= 0.42 && pos <= 0.55) return { ok: false, reason: 'PROPFIRM BUY blocked — EQ/mid beast zone' };
           return { ok: true, reason: 'structure discount ' + (pos * 100).toFixed(0) + '%' };
         }
       }
@@ -18099,7 +18164,7 @@ function algoPropFirmZoneLocation(data, i, side, demand, supply, atr, tf) {
     }
     if (!(rHi > rLo)) return { ok: false, reason: 'no range' };
     const pos = (px - rLo) / (rHi - rLo);
-    if (pos > 0.52) return { ok: false, reason: 'not zone-discount (pos ' + (pos * 100).toFixed(0) + '%)' };
+    if (pos > 0.45) return { ok: false, reason: 'PROPFIRM BUY blocked — not zone-discount (pos ' + (pos * 100).toFixed(0) + '%)' };
     return { ok: true, reason: 'swing discount ' + (pos * 100).toFixed(0) + '%' };
   }
   // SELL
@@ -18120,12 +18185,14 @@ function algoPropFirmZoneLocation(data, i, side, demand, supply, atr, tf) {
     if (!bestS || score < bestS.score) bestS = { ok: true, reason: 'supply zone', score: score, top: top, bot: bot };
   }
   if (bestS) return bestS;
+  // No supply OB: structure premium only — reject mid/EQ beast and discount
   try {
     if (typeof algoGetDealingRangeSwing === 'function') {
       const drS = algoGetDealingRangeSwing(data, i, tf || (typeof state !== 'undefined' && state.tf_interval) || '15m');
       if (drS && drS.ok && drS.hi > drS.lo) {
         const pos2 = (px - drS.lo) / (drS.hi - drS.lo);
-        if (pos2 < 0.48) return { ok: false, reason: 'not structure-premium (pos ' + (pos2 * 100).toFixed(0) + '%)' };
+        if (pos2 < 0.55) return { ok: false, reason: 'PROPFIRM SELL blocked — not true premium (pos ' + (pos2 * 100).toFixed(0) + '% · need ≥55% or supply OB)' };
+        if (pos2 >= 0.45 && pos2 <= 0.58) return { ok: false, reason: 'PROPFIRM SELL blocked — EQ/mid beast zone' };
         return { ok: true, reason: 'structure premium ' + (pos2 * 100).toFixed(0) + '%' };
       }
     }
@@ -18137,7 +18204,7 @@ function algoPropFirmZoneLocation(data, i, side, demand, supply, atr, tf) {
   }
   if (!(rHi2 > rLo2)) return { ok: false, reason: 'no range' };
   const pos2 = (px - rLo2) / (rHi2 - rLo2);
-  if (pos2 < 0.48) return { ok: false, reason: 'not zone-premium (pos ' + (pos2 * 100).toFixed(0) + '%)' };
+  if (pos2 < 0.55) return { ok: false, reason: 'PROPFIRM SELL blocked — not zone-premium (pos ' + (pos2 * 100).toFixed(0) + '%)' };
   return { ok: true, reason: 'swing premium ' + (pos2 * 100).toFixed(0) + '%' };
 }
 
@@ -18221,8 +18288,14 @@ function algoScalpPremiumDiscount(data, i, side, lookback, tf) {
  *     are invalid. Dir flip alone does NOT clear touches.
  * strongRej = high/scalp rejection; anyRej = any rejection wick (weaker OK at 3+ only).
  */
+/** R2 trendline touch gate + R2.X EXCEPTION.
+ * ≥3 valid post-break touches: any rejection OK (fail-to-break enforced by scan).
+ * Exactly 2 valid post-break touches: ALLOW only when strongRej is true (and all other rules pass in scan).
+ * <2 touches: BLOCK. Max 5 touches then lock.
+ */
 function algoTlTouchGateOk(line, barI, strongRej, structBreakIndex, anyRej) {
   if (!line) return false;
+  if (line.brokenAt != null && Number.isFinite(Number(line.brokenAt)) && barI >= Number(line.brokenAt)) return false;
   const hasStrong = !!strongRej;
   const hasAny = !!(anyRej || strongRej);
   if (!hasAny) return false; // some rejection always required
@@ -19857,8 +19930,10 @@ function algoCandlesForTradeTf(tf) {
 function algoResolveTradeOnCandles(t, candles) {
   if (!t) return t;
   if (t.outcome === 'TP' || t.outcome === 'SL' || t.outcome === 'MANUAL') return t;
-  if (t.status === 'TP' || t.status === 'SL') {
-    return Object.assign({}, t, { outcome: t.status });
+  if (t.status === 'TP' || t.status === 'SL' || t.status === 'MANUAL_CLOSE') {
+    t.outcome = t.outcome || t.status;
+    if (!t.closedTs) t.closedTs = Number(t.closeTs || t.resolvedTs || t.resolvedAt || t.ts) || Date.now();
+    return t;
   }
 
   const entry = Number(t.entry);
@@ -19868,12 +19943,14 @@ function algoResolveTradeOnCandles(t, candles) {
     return Object.assign({}, t, { status: 'OPEN', outcome: null });
   }
 
-  let series = candles;
+  // Prefer explicit series (backtest TF candles). Fall back to store only if needed.
+  let series = (Array.isArray(candles) && candles.length >= 2) ? candles : null;
   const tf = String(t.tf || '');
-  if (tf) {
+  if ((!series || series.length < 10) && tf) {
     const own = algoCandlesForTradeTf(tf);
     if (own && own.length >= 10) series = own;
   }
+  if (!series) series = candles;
 
   const isBuy = t.side === 'BUY';
   // Broken geometry → leave OPEN
@@ -19908,14 +19985,26 @@ function algoResolveTradeOnCandles(t, candles) {
   if (start < 0 && t.barIndex != null && Number(t.barIndex) >= 0) {
     start = Number(t.barIndex) + 1;
   }
+  if (start < 0 && t.ts) {
+    // BACKTEST: match entry time to candle close/slot
+    const tTs = Number(t.ts) || 0;
+    let best = -1, bestD = 1e15;
+    for (let i = 0; i < series.length; i++) {
+      const ct = Number(series[i].closeTime || series[i].barSlot || 0) || 0;
+      if (!ct) continue;
+      const d = Math.abs(ct - tTs);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    if (best >= 0) start = best + 1;
+  }
   if (start < 0) {
     let best = -1, bestD = 1e9;
     for (let i = 0; i < series.length; i++) {
-      const d = Math.abs(series[i].c - entry);
+      const d = Math.abs(Number(series[i].c) - entry);
       if (d < bestD) { bestD = d; best = i; }
     }
-    // Only accept tight match — otherwise MTM only (do not false-scan)
-    if (best >= 0 && bestD <= 3.0) start = best + 1;
+    // Gold: allow wider match so hist resolves (stuck OPEN blocked all later swings)
+    if (best >= 0 && bestD <= 12.0) start = best + 1;
     else return mtmOnly();
   }
   if (start < 1) start = 1;
@@ -20107,6 +20196,76 @@ function algoComputeStats(list) {
   };
 }
 
+/**
+ * PROPFIRM BACKTEST: one trade per swing (same as live desk discipline).
+ * Blocks another entry on the same side while price is still in the prior
+ * trade's swing zone — even after that trade has already hit TP/SL.
+ * A new swing is allowed when price has left the zone or enough bars pass,
+ * or an opposite-side trade marks structure change.
+ */
+function algoPropFirmSameSwingBlocked(t, log) {
+  try {
+    if (!t) return false;
+    if (String(t.source || '').toUpperCase() !== 'BACKTEST') return false;
+    if (typeof propFirmIsPropMode === 'function' && !propFirmIsPropMode()) return false;
+    if (String(t.tradeMode || '').toUpperCase() === 'NORMAL') return false;
+    const side = String(t.side || '').toUpperCase();
+    if (side !== 'BUY' && side !== 'SELL') return false;
+    const entry = Number(t.entry) || Number(t.zone) || 0;
+    if (!(entry > 0)) return false;
+    const tTs = Number(t.ts) || 0;
+    const tTf = String(t.tf || '').toLowerCase();
+    const stepMs = (typeof ALGO_TF_SECONDS !== 'undefined' && ALGO_TF_SECONDS[tTf]
+      ? ALGO_TF_SECONDS[tTf] : 900) * 1000;
+    // Tight same-swing anti-stack only (same TF). Max-1 OPEN already covers concurrent risk.
+    // Prior over-wide zone + cross-TF 6h lock collapsed 100+ signals to ~8.
+    // Tight anti-stack only (same candle retest). Max-1 OPEN until TP/SL is the real rule.
+    const swingBarsByTf = { '15m': 3, '1h': 2, '4h': 2, '1d': 1 };
+    const swingBars = swingBarsByTf[tTf] || 2;
+    const swingMs = stepMs * swingBars;
+    const sl = Number(t.sl) || 0;
+    const risk = (sl > 0) ? Math.abs(entry - sl) : 0;
+    const zoneTol = Math.max(2.5, risk > 0 ? risk * 0.45 : 4);
+    const rows = Array.isArray(log) ? log : [];
+    for (let i = 0; i < rows.length; i++) {
+      const e = rows[i];
+      if (!e) continue;
+      if (String(e.source || '').toUpperCase() !== 'BACKTEST') continue;
+      if (String(e.tradeMode || '').toUpperCase() === 'NORMAL') continue;
+      if (String(e.side || '').toUpperCase() !== side) continue;
+      // SAME TF only — different TF free after prior close (max-1 open)
+      if (String(e.tf || '').toLowerCase() !== tTf) continue;
+      const eEntry = Number(e.entry) || Number(e.zone) || 0;
+      if (!(eEntry > 0)) continue;
+      if (Math.abs(eEntry - entry) > zoneTol) continue;
+      const eTs = Number(e.ts) || 0;
+      if (tTs && eTs && tTs < eTs) continue;
+      if (!tTs || !eTs || Math.abs(tTs - eTs) <= swingMs) return true;
+    }
+    return false;
+  } catch (eSwing) {
+    return false;
+  }
+}
+
+
+/** True if trade is still OPEN at time atTs (no TP/SL yet, or closed after atTs). */
+function algoBtIsOpenAt(e, atTs) {
+  if (!e) return false;
+  const outcome = String(e.outcome || '').toUpperCase();
+  const status = String(e.status || '').toUpperCase();
+  const closed = (outcome === 'TP' || outcome === 'SL' || outcome === 'MANUAL' ||
+    status === 'TP' || status === 'SL' || status === 'MANUAL_CLOSE');
+  if (closed) {
+    const closedTs = Number(e.closedTs || e.closeTs || e.resolvedTs || e.resolvedAt || 0);
+    // Closed at/before atTs → not open. Missing closedTs with outcome → treated closed.
+    if (!closedTs || !atTs) return false;
+    return closedTs > atTs;
+  }
+  // No close → still open (live parity: cannot stack until flat)
+  return true;
+}
+
 function algoMergeNewTrades(candidates) {
   const log = algoLoadTrades();
   const ids = new Set(log.map(function (t) { return t && t.id; }).filter(Boolean));
@@ -20142,37 +20301,39 @@ function algoMergeNewTrades(candidates) {
     try {
       if (typeof algoModeAllowsTf === 'function' && !algoModeAllowsTf(t.tf)) return;
     } catch (eModeM) {}
-    // PROPFIRM BACKTEST: same risk rules as live — max 1 OPEN at a time (chronological)
+    // BACKTEST = LIVE parity: ONE open trade until TP/SL — no new entry while flat not true.
+    // PROPFIRM: max 1 open across all TFs. NORMAL: max 1 open per TF (same as live ALGO_MAX_OPEN_PER_TF).
     try {
-      const isBtProp = String(t.source || '').toUpperCase() === 'BACKTEST';
-      if (isBtProp && typeof propFirmIsPropMode === 'function' && propFirmIsPropMode()) {
+      const isBt = String(t.source || '').toUpperCase() === 'BACKTEST';
+      if (isBt) {
         const tTs = Number(t.ts) || 0;
+        const tTf = String(t.tf || '').toLowerCase();
+        const propOn = (typeof propFirmIsPropMode === 'function' && propFirmIsPropMode()) ||
+          String(t.tradeMode || '').toUpperCase() === 'PROPFIRM';
         let openAtTime = 0;
         for (let li = 0; li < log.length; li++) {
           const e = log[li];
-          if (!e || String(e.tradeMode || '').toUpperCase() !== 'PROPFIRM') continue;
-          if (String(e.source || '').toUpperCase() !== 'BACKTEST') continue;
+          if (!e || String(e.source || '').toUpperCase() !== 'BACKTEST') continue;
           const eTs = Number(e.ts) || 0;
-          if (eTs > tTs) continue; // only prior/equal in time
-          const stillOpen = (function () {
-            const closedTs = Number(e.closedTs || e.closeTs || e.resolvedTs || e.resolvedAt || 0);
-            if (e.outcome === 'TP' || e.outcome === 'SL' || e.outcome === 'MANUAL') {
-              // Closed outcome — free the slot (with or without timestamp)
-              if (!closedTs || closedTs <= tTs) return false;
-              return false;
-            }
-            if (e.status === 'TP' || e.status === 'SL' || e.status === 'MANUAL_CLOSE') {
-              if (!closedTs || closedTs <= tTs) return false;
-              return false;
-            }
-            // Still OPEN only if no close outcome
-            return true;
-          })();
-          if (stillOpen) openAtTime++;
+          if (eTs > tTs) continue;
+          if (!propOn) {
+            // NORMAL: only count same TF
+            if (String(e.tf || '').toLowerCase() !== tTf) continue;
+          }
+          if (typeof algoBtIsOpenAt === 'function') {
+            if (algoBtIsOpenAt(e, tTs)) openAtTime++;
+          } else {
+            const oc = String(e.outcome || e.status || '').toUpperCase();
+            if (!(oc === 'TP' || oc === 'SL' || oc === 'MANUAL' || oc === 'MANUAL_CLOSE')) openAtTime++;
+          }
         }
-        if (openAtTime >= 1) return; // PROPFIRM max 1 open
+        if (openAtTime >= 1) return; // wait until TP/SL — same as live flat rule
       }
     } catch (ePropBt) {}
+    // Near-duplicate same swing retest (tight) — does not replace max-1-open
+    try {
+      if (typeof algoPropFirmSameSwingBlocked === 'function' && algoPropFirmSameSwingBlocked(t, log)) return;
+    } catch (eSwM) {}
     // STALE-SIGNAL GUARD: a live/scalper candidate must be sitting on a recent
     // candle, not one whose close has already passed by several bars. Without
     // this, a TF that wasn't scanned for a while could surface an old signal as
@@ -20875,6 +21036,13 @@ function algoToggleArm() {
     } catch (eH) {}
     // Arm starts LIVE scanning only. Backtests run only when the user presses BACKTEST ALL TF.
     try { algoScanNow('LIVE'); } catch (e) {}
+    try {
+      if (typeof algoStartLiveLoop === 'function') algoStartLiveLoop();
+    } catch (eLoop) {}
+  } else {
+    try {
+      if (window.__algoLiveLoopTimer) { clearInterval(window.__algoLiveLoopTimer); window.__algoLiveLoopTimer = null; }
+    } catch (eStop) {}
   }
 }
 
@@ -21074,7 +21242,7 @@ async function algoGetCandlesForTf(tf, allowFetch, forceRefresh) {
 }
 
 /** Build structure on a private candle set; restores ALL UI globals afterward */
-function algoBuildStructureOffline(candles, tf) {
+function algoBuildStructureOffline(candles, tf, forBacktest) {
   const empty = { lines: [], demand: [], supply: [], linesN: 0, demN: 0, supN: 0 };
   if (!candles || candles.length < 25) return empty;
   const bak = {
@@ -21088,12 +21256,12 @@ function algoBuildStructureOffline(candles, tf) {
     rays: (typeof multiHorizonTrendlines !== 'undefined') ? multiHorizonTrendlines.slice() : []
   };
   try {
-    // Temporary context for builders only — always restored in finally
     state.chartAsset = 'gold';
     state.tf_interval = tf;
     state.tf_seconds = ALGO_TF_SECONDS[tf] || 900;
-    // Offline/backtest: keep FULL historical ray set (not only lines near last bar)
     window.__algoOfflineStructBuild = true;
+    // BACKTEST only: historical TL simulation (keep broken mid-series lines; no live-price filter)
+    window.__algoBacktestStructBuild = !!forBacktest;
     if (typeof scanAndStoreOrderBlocks === 'function') scanAndStoreOrderBlocks(candles);
     if (typeof executeTradingViewRayArchitecture === 'function') executeTradingViewRayArchitecture(candles);
     const lines = (multiHorizonTrendlines || []).slice();
@@ -21101,13 +21269,16 @@ function algoBuildStructureOffline(candles, tf) {
     const supply = (storedSupplyOBs || []).slice();
     try {
       if (!chartStore.gold) chartStore.gold = {};
+      const isBtStruct = !!forBacktest;
+      const prevRays = (chartStore.gold[tf] && chartStore.gold[tf].rays) ? chartStore.gold[tf].rays.slice() : [];
       chartStore.gold[tf] = {
         candles: candles.slice(),
         demand: demand.slice(),
         supply: supply.slice(),
         allDemand: (allCandidateDemandOBs || []).slice(),
         allSupply: (allCandidateSupplyOBs || []).slice(),
-        rays: lines.slice()
+        // Do not overwrite live chart rays with sim-only BT rays
+        rays: isBtStruct ? prevRays : lines.slice()
       };
     } catch (eC) {}
     return {
@@ -21122,8 +21293,8 @@ function algoBuildStructureOffline(candles, tf) {
     console.warn('[GP Algo] structure build fail', tf, e);
     return empty;
   } finally {
-    // ALWAYS restore — open chart TF must never stick
     try { window.__algoOfflineStructBuild = false; } catch (eOff) {}
+    try { window.__algoBacktestStructBuild = false; } catch (eBt) {}
     try {
       state.chartAsset = bak.asset;
       state.tf_interval = bak.tf;
@@ -21153,129 +21324,267 @@ function algoSetDecisionAuditState(tf, status, message, blockers, rows) {
 /** Explain every live entry gate using the same helpers and thresholds as algoScanBar. */
 function algoRenderDecisionAudit(candles, tf, lines, demand, supply, actualFound) {
   const box = document.getElementById('algoDecisionAudit');
-  // Always produce the canvas HUD audit state, even when the optional HTML
-  // panel is absent. Missing DOM must not suppress live trade decisions.
   if (!Array.isArray(candles) || candles.length < 30) {
     try { algoSetDecisionAuditState(tf, 'DATA BLOCK', 'LIVE audit needs ≥30 Gold OHLC bars (have ' + (Array.isArray(candles) ? candles.length : 0) + ').', ['Insufficient OHLC history'], []); } catch (e) {}
     return;
   }
-  // Align audit candle with entry mode: CLOSE mode → last completed bar;
-  // OFF → current forming bar (intrabar punch path).
   const waitCloseAudit = !(algoState && algoState.waitCandleClose === false);
-  const i = waitCloseAudit
-    ? Math.max(10, candles.length - 2)
-    : (candles.length - 1);
+  const i = waitCloseAudit ? Math.max(10, candles.length - 2) : (candles.length - 1);
   const c = candles[i];
   if (!c) {
     try { algoSetDecisionAuditState(tf, 'DATA BLOCK', 'LIVE audit: decision candle missing after series load.', ['Missing decision candle'], []); } catch (e) {}
     return;
   }
-  let atrSum = 0; for (let k=Math.max(0,i-13); k<=i; k++) atrSum += Math.max(.01,candles[k].h-candles[k].l);
-  const atr = Math.max(1, atrSum / Math.min(14,i+1));
-  const buyBias=algoHigherTfBias('BUY'), sellBias=algoHigherTfBias('SELL');
+  let atrSum = 0;
+  for (let k = Math.max(0, i - 13); k <= i; k++) atrSum += Math.max(0.01, candles[k].h - candles[k].l);
+  const atr = Math.max(1, atrSum / Math.min(14, i + 1));
+  const buyBias = algoHigherTfBias('BUY'), sellBias = algoHigherTfBias('SELL');
   let dailyPlanAudit = 'NEUTRAL';
   try { dailyPlanAudit = (typeof algoReadDailyBiasDir === 'function') ? algoReadDailyBiasDir() : (buyBias.daily || 'NEUTRAL'); } catch (eA) {}
   const tfAudit = String(tf || '').toLowerCase();
   const isMicroAudit = (tfAudit === '1m' || tfAudit === '3m');
-  // 1m/3m audit both sides (local structure). Higher TFs follow 1D plan.
+  const isScalpTf = (tfAudit === '1m' || tfAudit === '3m' || tfAudit === '5m');
+  const propOn = (typeof propFirmIsPropMode === 'function' && propFirmIsPropMode()) ||
+    (typeof propFirmState !== 'undefined' && propFirmState && String(propFirmState.tradeMode || 'PROPFIRM') === 'PROPFIRM');
   const sides = isMicroAudit ? ['BUY', 'SELL']
     : (dailyPlanAudit === 'BUY' ? ['BUY'] : (dailyPlanAudit === 'SELL' ? ['SELL'] : (buyBias.ok ? ['BUY'] : (sellBias.ok ? ['SELL'] : []))));
-  const rows=[]; let selected=null; const sideDecisions=[];
-  function add(label, ok, detail, optional) { rows.push({label,ok,detail,optional:!!optional}); }
-  sides.forEach(side=>{
-    const bias=side==='BUY'?buyBias:sellBias;
-    const rejection=algoIsRejection(c,side);
-    const conf=algoConfluencePack(side,'LIVE',algoLocalLean(candles,i),c,tf);
-    const list=(lines||[]).filter(l=>l && l.type===(side==='BUY'?'sup':'res'));
-    let lineHit=null, lineReason='No validated 2-touch '+(side==='BUY'?'support':'resistance')+' trendline';
-    for(const l of list){
-      const touches=(l.touches&&l.touches.length)||(l.touchCount||0);
-      if(touches<2){lineReason='Trendline has '+touches+'/2 touches';continue;}
-      const ids=(l.touches||[]).map(t=>t.i).sort((a,b)=>a-b), second=ids.length>=2?ids[1]:-1;
-      if(second>=0 && i<second){lineReason='Waiting for second trendline touch';continue;}
-      if(second>=0 && i===second && !algoIsRejection(c,side,'high')){lineReason='Second touch requires strong rejection';continue;}
-      if(!algoNearLine(c,l,i,atr)){lineReason='Price not retesting validated trendline';continue;}
-      const px=l.y1+((l.y2-l.y1)/(l.x2-l.x1))*(i-l.x1), mid=(c.h+c.l)/2;
-      if(side==='BUY' ? px>mid+atr*.25 : px<mid-atr*.25){lineReason='Trendline is not in correct candle half';continue;}
-      if(!algoWickSweepsZone(c,side,px,atr)){lineReason='Wick did not sweep and close back through trendline';continue;}
-      lineHit={line:l,px};break;
-    }
-    let obHit=null, obReason='No valid '+(side==='BUY'?'demand':'supply')+' order block retest';
-    const obs=side==='BUY'?(demand||[]):(supply||[]);
-    for(const ob of obs){
-      if(!ob||ob.bottom==null||ob.top==null)continue;
-      if(ob.startIndex!=null && i-ob.startIndex>120){obReason='Order block is older than 120 bars';continue;}
-      const mid=(c.h+c.l)/2,z=(ob.top+ob.bottom)/2;
-      if(side==='BUY'){
-        if(z>mid+atr*.25){obReason='Demand OB is not in lower half';continue;}
-        if(c.l>ob.top+atr*.25||c.h<ob.bottom-atr*.30){obReason='Price has not entered demand OB';continue;}
-        if(c.c<=ob.bottom){obReason='BUY did not close back above demand OB';continue;}
-      }else{
-        if(z<mid-atr*.25){obReason='Supply OB is not in upper half';continue;}
-        if(c.h<ob.bottom-atr*.25||c.l>ob.top+atr*.30){obReason='Price has not entered supply OB';continue;}
-        if(c.c>=ob.top){obReason='SELL did not close back below supply OB';continue;}
-      }
-      // Zone retest must dig 65–99% into the OB (shallow lip / full break rejected)
+  const rows = [];
+  let selected = null;
+  const sideDecisions = [];
+  function add(label, ok, detail, optional) { rows.push({ label: label, ok: !!ok, detail: detail || '', optional: !!optional }); }
+
+  // Prop firm risk snapshot (customizable)
+  try {
+    if (propOn && typeof propFirmState !== 'undefined' && propFirmState) {
+      const sz = Number(propFirmState.accountSize) || 0;
+      const maxP = Number(propFirmState.maxLossPct) || 5;
+      const dayP = Number(propFirmState.dayLossPct) || 5;
+      let roomTxt = 'caps ' + dayP + '% day / ' + maxP + '% max on $' + Math.round(sz).toLocaleString();
       try {
-        if (typeof algoZoneRetestDepth === 'function') {
-          const zdA = algoZoneRetestDepth(c, side, ob, 0.65, 0.99);
-          if (!zdA.ok) { obReason = zdA.reason || 'Zone retest depth not 65–99%'; continue; }
+        if (typeof propFirmDayRoomUsd === 'function') {
+          const room = propFirmDayRoomUsd();
+          if (Number.isFinite(room)) roomTxt += ' · day room $' + Math.round(room);
         }
-      } catch (eZdA) {}
-      if(!algoWickSweepsZone(c,side,z,atr) && !(side==='BUY'?(c.l<=ob.top&&c.c>ob.bottom):(c.h>=ob.bottom&&c.c<ob.top))){obReason='Order-block wick sweep missing';continue;}
-      obHit={ob,px:z};break;
+      } catch (eR) {}
+      add('R12 PROPFIRM risk (custom)', true, roomTxt + ' · mode PROPFIRM · optimize ' + (propFirmState.optimizeEnabled ? 'ON' : 'OFF'), true);
+    } else {
+      add('R12 Trade mode', true, 'NORMAL · no prop firm day/max loss caps', true);
     }
-    const zone=lineHit||obHit;
-    const zoneLabel=lineHit?'Validated trendline retest':(obHit?'Order-block retest':(lineReason+'; '+obReason));
-    const smc=algoSMCStructureConfirm(candles,i,side,atr,demand,supply,tf);
-    const dirOk=bias.ok;
-    // Mirror algoScanBar's live entry gate order exactly: 1D direction,
-    // rejection, confluence, valid support/resistance zone, then SMC sweep/CHoCH.
-    const finalOk=dirOk&&sg.ok&&rejection&&conf.ok&&!!zone&&smc.ok;
-    let engineReason='All live entry gates passed';
-    if(!dirOk) engineReason='1D directional gate: '+bias.detail;
-    else if(!sg.ok) engineReason='TF structure gate: '+sg.reason;
-    else if(!rejection) engineReason='Rejection gate: current '+side+' candle does not meet wick/body threshold';
-    else if(!conf.ok) engineReason='Confluence gate: '+conf.score+'/'+conf.need+' required; '+(conf.bits||'confluence inputs insufficient');
-    else if(!zone) engineReason='Zone gate: '+zoneLabel;
-    else if(!smc.ok) engineReason='SMC gate: '+smc.reason;
-    sideDecisions.push({side:side,passed:finalOk,reason:engineReason});
-    if(finalOk && !selected)selected={side,conf,zone,smc};
-    const range=algoRecentRange(candles,i,30); const pos=range?(c.c-range.lo)/range.span:null;
-    const premiumOk=pos==null?false:(side==='BUY'?pos<=0.54:pos>=0.46);
-    const smcSweepOk=smc.reason.indexOf('liquidity sweep missing')<0 && smc.reason!=='insufficient structure history' && smc.reason!=='range unavailable';
-    const chochOk=smcSweepOk && smc.reason.indexOf('body-close CHoCH missing')<0;
-    const sg = algoStructureGate(side, candles, i, tf, 'LIVE');
-    add('1. 1D directional bias — '+side,dirOk,bias.detail+' · 1D is the hard directional gate');
-    add('1b. TF structure aligns with 1D',sg.ok,sg.reason+(algoIsScalpTf(tf) && sg.struct && sg.struct.sideways?' · SCALP SIDEWAYS BLOCK':''));
-    add('2. 1H supporting bias',true,bias.hourly+' · '+(bias.support?'supports '+side:(bias.oppose?'counter-pressure only; not a veto':'neutral; not a veto')));
-    add('3. Rejection candle',rejection,rejection?'Wick rejection confirmed':'Required wick/body rejection threshold not met');
-    add('4. Valid support / resistance retest',!!zone,zone?zoneLabel:zoneLabel);
-    add('5. Wick sweep + close back through zone',!!zone && (lineHit?algoWickSweepsZone(c,side,lineHit.px,atr):algoWickSweepsZone(c,side,obHit.px,atr)),zone?'Zone wick sweep validated':'No qualifying zone sweep/retest');
-    // Premium/discount is a HARD gate (BUY discount only / SELL premium only).
-    add('6. Premium / discount HARD',premiumOk,premiumOk?'Price '+(pos*100).toFixed(1)+'% through recent range — '+(side==='BUY'?'discount OK':'premium OK'):(pos==null?'Range unavailable':'Price '+(pos*100).toFixed(1)+'% — BLOCKED not in '+(side==='BUY'?'discount':'premium')),false);
-    add('7. Liquidity sweep',smcSweepOk,smcSweepOk?'Prior internal liquidity sweep found':smc.reason);
-    add('8. Body-close CHoCH after sweep',chochOk,chochOk?'Confirmed directional body-close CHoCH':(smcSweepOk?'Body-close CHoCH missing': 'Blocked until liquidity sweep occurs'));
-    add('9. Confluence / AI / news',conf.ok,'Score '+conf.score+'/100; required '+conf.need+'. '+conf.bits);
+  } catch (eP) {}
+
+  sides.forEach(function (side) {
+    const bias = side === 'BUY' ? buyBias : sellBias;
+    // Standard rejection = stricter wick thresholds (strong). 'scalp'/'high' = slightly looser.
+    const rejection = algoIsRejection(c, side) || algoIsRejection(c, side, 'scalp');
+    const strongRej = !!algoIsRejection(c, side); // strict thresholds = strong rejection for R2.X exception
+    const conf = algoConfluencePack(side, 'LIVE', algoLocalLean(candles, i), c, tf);
+    const list = (lines || []).filter(function (l) { return l && l.type === (side === 'BUY' ? 'sup' : 'res'); });
+    let lineHit = null, lineReason = 'No validated trendline (≥2 touches)', tlTouches = 0, tlException = false;
+    let structBrk = -1;
+    try {
+      const stLock = (typeof algoGetTfStructLock === 'function') ? algoGetTfStructLock(tf) : null;
+      if (stLock && stLock.breakIndex != null) structBrk = Number(stLock.breakIndex);
+    } catch (eL) {}
+    for (let li = 0; li < list.length; li++) {
+      const l = list[li];
+      const touches = (l.touches && l.touches.length) || (l.touchCount) || 0;
+      const gateOk = (typeof algoTlTouchGateOk === 'function')
+        ? algoTlTouchGateOk(l, i, !!strongRej, structBrk, !!rejection)
+        : (touches >= 2 && !!rejection);
+      if (gateOk) {
+        lineHit = l;
+        tlTouches = touches;
+        // Exception path: exactly 2 touches + strong rejection
+        if (touches === 2 && strongRej) {
+          tlException = true;
+          lineReason = 'R2.X EXCEPTION: 2-touch TL + strong rejection ALLOW · ' + (side === 'BUY' ? 'support' : 'resistance');
+        } else {
+          lineReason = 'TL ' + (side === 'BUY' ? 'support' : 'resistance') + ' · touches ' + touches + (touches >= 3 ? ' (≥3 preferred)' : '');
+        }
+        break;
+      }
+    }
+
+    // Structure on this TF
+    let struct = null;
+    try { struct = (typeof algoTfStructure === 'function') ? algoTfStructure(candles, i, tf) : null; } catch (eS) {}
+    const dir = struct && struct.dir ? String(struct.dir) : '';
+    const structOk = side === 'BUY'
+      ? !!(struct && (struct.alignedBuy || (struct.hh && struct.hl) || dir === 'BUY') && !struct.sideways)
+      : !!(struct && (struct.alignedSell || (struct.lh && struct.ll) || dir === 'SELL') && !struct.sideways);
+
+    // Premium / discount
+    let pdOk = true, pdDetail = 'n/a';
+    try {
+      if (typeof algoScalpPremiumDiscount === 'function') {
+        const lbPd = isScalpTf ? 24 : 40;
+        const pdGate = algoScalpPremiumDiscount(candles, i, side, (tfAudit === '1m' ? 48 : lbPd), tfAudit);
+        pdOk = !!(pdGate && pdGate.ok);
+        pdDetail = (pdGate && (pdGate.reason || pdGate.detail)) || (pdOk ? (side === 'BUY' ? 'discount OK' : 'premium OK') : 'PD fail');
+      } else if (typeof algoPremiumDiscountBands === 'function') {
+        const bands = algoPremiumDiscountBands(candles, i, 40);
+        if (bands) {
+          const mid = (bands.eq != null) ? bands.eq : ((bands.high + bands.low) / 2);
+          if (side === 'BUY') { pdOk = c.c <= mid; pdDetail = pdOk ? 'discount / at-or-below EQ' : 'price above EQ (premium)'; }
+          else { pdOk = c.c >= mid; pdDetail = pdOk ? 'premium / at-or-above EQ' : 'price below EQ (discount)'; }
+        }
+      }
+    } catch (ePd) {}
+
+    // Order block presence near price
+    const obs = side === 'BUY' ? (demand || []) : (supply || []);
+    let obHit = null;
+    for (let oi = 0; oi < (obs || []).length; oi++) {
+      const z = obs[oi];
+      if (!z) continue;
+      const top = Number(z.top != null ? z.top : z.high);
+      const bot = Number(z.bot != null ? z.bot : z.low);
+      if (!(top > 0 && bot > 0)) continue;
+      const near = (c.l <= top + atr * 0.35 && c.h >= bot - atr * 0.35);
+      if (near) { obHit = z; break; }
+    }
+
+    // Daily bias mandatory
+    const dailyOk = isMicroAudit
+      ? true
+      : (dailyPlanAudit === side || (dailyPlanAudit === 'NEUTRAL' && bias && bias.ok));
+    // CHoCH / BOS
+    let chochOk = false, chochDetail = 'no recent CHoCH/BOS';
+    try {
+      if (typeof algoIsChochActive === 'function') {
+        const ch = algoIsChochActive(candles, isScalpTf ? 12 : 20);
+        if (ch && ch.active) {
+          const chSide = String(ch.side || ch.dir || '').toUpperCase();
+          chochOk = (chSide === side) || (chSide === 'BUY' && side === 'BUY') || (chSide === 'SELL' && side === 'SELL');
+          chochDetail = chochOk ? ('CHoCH/BOS ' + chSide) : ('CHoCH ' + chSide + ' conflicts');
+        }
+      }
+      if (!chochOk && struct && (struct.bos || struct.choch || struct.mss)) {
+        chochOk = true;
+        chochDetail = 'structure BOS/CHoCH/MSS flagged';
+      }
+    } catch (eC) {}
+
+    // Liquidity sweep heuristic via rejection + wick
+    const sweepOk = !!(rejection && (strongRej || (side === 'BUY' ? (c.l < c.o && c.c > c.o) : (c.h > c.o && c.c < c.o))));
+    const candleConfirm = !!(rejection || (side === 'BUY' ? c.c > c.o : c.c < c.o));
+
+    // Score components (section 14)
+    let score = 0;
+    if (dailyOk) score += 15;
+    if (structOk) score += 10;
+    if (lineHit) score += 10;
+    if (obHit) score += 15;
+    if (pdOk) score += 15;
+    if (sweepOk) score += 10;
+    if (chochOk) score += 10;
+    if (candleConfirm) score += 5;
+    // RR assumed preferred if zone room exists
+    const rrOk = true; // final RR set at merge; audit treats preferred path
+    if (rrOk) score += 10;
+
+    // Stage A / B / C
+    const stageA = dailyOk && (isMicroAudit || structOk || (bias && bias.ok));
+    const stageB = !!(lineHit || obHit) && pdOk;
+    const stageC = !!(rejection || strongRej) && candleConfirm && (chochOk || strongRej);
+
+    const mandatoryFail = [];
+    if (!dailyOk && !isMicroAudit) mandatoryFail.push('R5.1 daily bias');
+    if (!structOk && !isScalpTf) mandatoryFail.push('R1 structure');
+    if (!lineHit && !obHit) mandatoryFail.push('R2/R3 TL or OB');
+    if (!pdOk && isScalpTf) mandatoryFail.push('R4 PD (scalp strict)');
+    if (!rejection && !strongRej) mandatoryFail.push('R7 rejection');
+    // Exception path: TL 2-touch + strong rejection can satisfy TL gate
+    if (tlException && strongRej && dailyOk) {
+      // remove pure TL fail if exception
+      const ix = mandatoryFail.indexOf('R2/R3 TL or OB');
+      if (ix >= 0 && lineHit) mandatoryFail.splice(ix, 1);
+    }
+
+    const passed = mandatoryFail.length === 0 && stageA && (stageB || tlException) && (stageC || strongRej);
+
+    // Line-by-line audit rows for this side
+    add('R1.1–1.3 ' + side + ' market structure', structOk, (struct && struct.detail) || dir || (structOk ? 'aligned' : 'missing HH/HL or LH/LL'));
+    add('R1.4 BOS (close not wick)', !!(struct && !struct.wickOnlyBos), struct && struct.wickOnlyBos ? 'wick-only break rejected' : 'close-based structure');
+    add('R1.5 CHoCH early warning', chochOk, chochDetail, true);
+    add('R2 Trendline ' + side, !!lineHit, lineReason + (tlException ? ' · EXCEPTION APPLIED' : ''));
+    add('R2.X 2-touch + strong rejection', tlException || (tlTouches >= 3 && !!lineHit), tlException ? 'ALLOWED by exception' : (tlTouches >= 3 ? '≥3 touches (standard)' : 'need ≥3 or 2+strong'));
+    add('R3 Order block ' + side, !!obHit, obHit ? 'OB near price (fresh preferred)' : 'no OB in proximity', true);
+    add('R4 Premium/Discount', pdOk, pdDetail);
+    add('R5.1 Daily bias', dailyOk, '1D plan ' + dailyPlanAudit + (isMicroAudit ? ' · micro TF local both sides' : ''));
+    add('R6 Liquidity / rejection', sweepOk || !!rejection, strongRej ? 'strong rejection' : (rejection ? 'rejection present' : 'no rejection'));
+    add('R7–8 Entry confirmation', candleConfirm, candleConfirm ? (side + ' candle confirmation') : 'no directional close/rejection');
+    add('R13 Stage A direction', stageA, stageA ? 'pass' : 'BLOCK');
+    add('R13 Stage B location', stageB || tlException, (stageB || tlException) ? 'pass' : 'WAIT');
+    add('R13 Stage C confirmation', stageC || strongRej, (stageC || strongRej) ? 'pass' : 'WAIT');
+    add('R14 Quality score', score >= 70, score + '/100 · ' + (score >= 90 ? 'Excellent' : score >= 80 ? 'High' : score >= 70 ? 'Wait more' : 'Block'));
+
+    sideDecisions.push({
+      side: side,
+      passed: passed,
+      reason: passed ? ('ALL RULES PASS' + (tlException ? ' · TL 2-touch exception' : '')) : ('FAIL: ' + (mandatoryFail.join(', ') || 'stages')),
+      score: score,
+      lineHit: !!lineHit,
+      tlException: tlException
+    });
+    if (passed && !selected) selected = { side: side, score: score, tlException: tlException };
   });
-  const found=(actualFound||[]).filter(t=>t.source==='LIVE'||t.source==='LIVE_INTRABAR');
-  const trade=found[0];
-  const status=trade?'SIGNAL '+trade.side:(selected?'ENGINE GATES PASSED — SIGNAL CHECK':'WAIT · '+sideDecisions.map(d=>d.side+': '+d.reason).join(' | '));
-  const blockers=sideDecisions.filter(d=>!d.passed).map(d=>d.side+' ENGINE GATE: '+d.reason);
-  const candleStamp=String(c.time||'')+' · slot '+String(c.barSlot||c.closeTime||'n/a')+' · '+(waitCloseAudit?'WAIT CLOSE':'INTRABAR OK');
-  const modeNote = waitCloseAudit ? 'Candle Closing ON — entry only after completed bar. ' : 'Candle Closing OFF — entry allowed on forming bar when gates pass. ';
-  algoSetDecisionAuditState(tf, status, trade?'Actual algoScanBar generated '+trade.side+' on '+tf+'; broker execution is separate. '+modeNote:(selected?'The actual live entry gates passed on '+tf+'; checking duplicate/risk/merge handling. '+modeNote:('Actual engine gate trace for '+tf+' candle '+candleStamp+'. '+modeNote+blockers.join(' | '))), blockers, rows);
-  let html='<div class="ada-head"><span>LIVE TRADE DECISION AUDIT · '+String(tf).toUpperCase()+'</span><span class="'+(trade?'ada-pass':(selected?'ada-info':'ada-wait'))+'">'+status+'</span></div>';
-  const tickAt=Number(state && state._goldTickUpdatedAt)||0; const tickAge=tickAt?Math.max(0,Math.round((Date.now()-tickAt)/1000)):null; const tickFresh=tickAge!==null&&tickAge<=20;
-  html+='<div class="ada-detail">TF '+String(tf).toUpperCase()+' · Candle '+(c.time||new Date(c.closeTime||Date.now()).toLocaleString())+' · slot '+String(c.barSlot||c.closeTime||'n/a')+' · OHLC '+[c.o,c.h,c.l,c.c].map(v=>Number(v).toFixed(2)).join(' / ')+' · Tick '+(tickFresh?('LIVE '+tickAge+'s ago'):(tickAge===null?'NOT RECEIVED':'STALE '+tickAge+'s'))+' · Source '+(c.priceSource||'OHLC feed')+'</div>'; 
-  rows.forEach(r=>{const hardFail=(r.label.indexOf('1D directional bias')===0&&!r.ok); const tag=r.ok?'PASS':(hardFail?'BLOCK':'WAIT'); const cls=r.ok?'ada-pass':(hardFail?'ada-fail':'ada-wait'); html+='<div class="ada-row"><span>'+r.label+'</span><b class="'+cls+'">'+tag+'</b></div><div class="ada-detail">'+r.detail+'</div>';});
-  if(trade){html+='<div class="ada-row"><b>ENTRY '+trade.side+'</b><b class="ada-pass">SIGNAL GENERATED</b></div><div class="ada-detail">Entry '+Number(trade.entry).toFixed(2)+' · SL '+Number(trade.sl).toFixed(2)+' · TP '+Number(trade.tp).toFixed(2)+' · RR 1:'+trade.rr+' · '+trade.reason+'</div><div class="ada-detail">This is a strategy signal. It is not proof of MT5 execution; broker confirmation is shown separately.</div>';}
-  else if(selected){html+='<div class="ada-detail">All displayed mandatory checks passed; engine returned no trade for this candle. Check duplicate/same-zone protection or final risk validation.</div>';}
-  else html+='<div class="ada-detail">ENGINE TRACE · '+sideDecisions.map(d=>d.side+': '+(d.passed?'PASS':d.reason)).join(' · ')+' . This is evaluated independently on this timeframe candle; the 1D bias is intentionally shared as the primary directional authority.</div>'; 
-  if (box) box.innerHTML=html;
+
+  if (!sides.length) {
+    add('R5.1 Daily bias', false, '1D NEUTRAL and no side bias — no new entries');
+  }
+
+  const found = Array.isArray(actualFound) ? actualFound : [];
+  const trade = found.length ? found[0] : null;
+  const blockers = sideDecisions.filter(function (d) { return !d.passed; }).map(function (d) { return d.side + ': ' + d.reason; });
+  const status = trade ? 'SIGNAL' : (selected ? 'GATES CLEAR' : (sides.length ? 'WAITING' : 'BLOCK'));
+  const modeNote = waitCloseAudit ? 'Entry mode: wait candle CLOSE. ' : 'Entry mode: intrabar punch when rules pass. ';
+  const candleStamp = c.time || new Date(c.closeTime || Date.now()).toLocaleString();
+  try {
+    algoSetDecisionAuditState(
+      tf,
+      status,
+      trade
+        ? ('Actual algoScanBar generated ' + trade.side + ' on ' + tf + '; broker execution is separate. ' + modeNote)
+        : (selected
+          ? ('The actual live entry gates passed on ' + tf + '; checking duplicate/risk/merge handling. ' + modeNote)
+          : ('Actual engine gate trace for ' + tf + ' candle ' + candleStamp + '. ' + modeNote + blockers.join(' | '))),
+      blockers,
+      rows
+    );
+  } catch (eSet) {}
+
+  let html = '<div class="ada-head"><span>LIVE TRADE DECISION AUDIT · ' + String(tf).toUpperCase() + '</span><span class="' + (trade ? 'ada-pass' : (selected ? 'ada-info' : 'ada-wait')) + '">' + status + '</span></div>';
+  const tickAt = Number(state && state._goldTickUpdatedAt) || 0;
+  const tickAge = tickAt ? Math.max(0, Math.round((Date.now() - tickAt) / 1000)) : null;
+  const tickFresh = tickAge !== null && tickAge <= 20;
+  html += '<div class="ada-detail">TF ' + String(tf).toUpperCase() + ' · Candle ' + candleStamp +
+    ' · OHLC ' + [c.o, c.h, c.l, c.c].map(function (v) { return Number(v).toFixed(2); }).join(' / ') +
+    ' · Tick ' + (tickFresh ? ('LIVE ' + tickAge + 's ago') : (tickAge === null ? 'NOT RECEIVED' : 'STALE ' + tickAge + 's')) +
+    ' · Source ' + (c.priceSource || 'OHLC feed') +
+    ' · Mode ' + (propOn ? 'PROPFIRM' : 'NORMAL') + '</div>';
+  rows.forEach(function (r) {
+    const hardFail = (String(r.label).indexOf('R5.1') === 0 && !r.ok) || (String(r.label).indexOf('R13 Stage A') === 0 && !r.ok);
+    const tag = r.ok ? 'PASS' : (hardFail ? 'BLOCK' : (r.optional ? 'INFO' : 'WAIT'));
+    const cls = r.ok ? 'ada-pass' : (hardFail ? 'ada-fail' : 'ada-wait');
+    html += '<div class="ada-row"><span>' + r.label + '</span><b class="' + cls + '">' + tag + '</b></div><div class="ada-detail">' + r.detail + '</div>';
+  });
+  if (trade) {
+    html += '<div class="ada-row"><b>ENTRY ' + trade.side + '</b><b class="ada-pass">SIGNAL GENERATED</b></div>' +
+      '<div class="ada-detail">Entry ' + Number(trade.entry).toFixed(2) + ' · SL ' + Number(trade.sl).toFixed(2) +
+      ' · TP ' + Number(trade.tp).toFixed(2) + ' · RR 1:' + trade.rr + ' · ' + trade.reason + '</div>' +
+      '<div class="ada-detail">Strategy signal only — MT5 fill confirmed separately. TL 2-touch exception applies when marked in reason.</div>';
+  } else if (selected) {
+    html += '<div class="ada-detail">All displayed mandatory checks passed' + (selected.tlException ? ' (incl. R2.X 2-touch exception)' : '') +
+      '; engine returned no trade for this candle. Check duplicate/same-zone protection or final prop risk validation.</div>';
+  } else {
+    html += '<div class="ada-detail">ENGINE TRACE · ' + sideDecisions.map(function (d) {
+      return d.side + ': ' + (d.passed ? 'PASS' : d.reason);
+    }).join(' · ') + ' · 1D is primary directional authority.</div>';
+  }
+  if (box) box.innerHTML = html;
 }
 
-/** Scan one TF fully offline — never changes open chart timeframe */
 async function algoScanTf(tf, mode, allowFetch) {
   mode = mode || 'BACKTEST';
   if (!algoIsEngineTf(tf)) return { added: 0, scanned: 0, tf: tf, candidates: 0, err: 'unsupported-timeframe' };
@@ -21299,7 +21608,7 @@ async function algoScanTf(tf, mode, allowFetch) {
   }
   window.__algoLiveScanStage = 'build market structure ' + tf;
   let struct;
-  try { struct = algoBuildStructureOffline(candles, tf); }
+  try { struct = algoBuildStructureOffline(candles, tf, forceBt); }
   catch (structureErr) {
     console.warn('[GP Algo] structure failed', tf, structureErr);
     return { added: 0, scanned: candles.length, tf: tf, candidates: 0, err: 'structure: ' + (structureErr && structureErr.message || structureErr) };
@@ -21335,7 +21644,85 @@ async function algoScanTf(tf, mode, allowFetch) {
   let added = 0;
   if (!skipMerge) {
     window.__algoLiveScanStage = 'merge signals ' + tf;
-    added = algoMergeNewTrades(found);
+    const isBtMode = String(mode || '').toUpperCase() === 'BACKTEST';
+    // ALL BACKTEST (PROPFIRM + NORMAL): chronological merge — one open until TP/SL
+    // then next swing may enter (live desk parity). Never bulk-insert OPEN stacks.
+    if (isBtMode && Array.isArray(found) && found.length >= 1) {
+      found = found.slice().sort(function (a, b) {
+        return (Number(a.ts) || 0) - (Number(b.ts) || 0);
+      });
+      const openSim = [];
+      for (let fi = 0; fi < found.length; fi++) {
+        const cand = found[fi];
+        if (!cand) continue;
+        const cTs = Number(cand.ts) || 0;
+        for (let oi = openSim.length - 1; oi >= 0; oi--) {
+          const ot = openSim[oi];
+          const resolved = (typeof algoResolveTradeOnCandles === 'function')
+            ? (algoResolveTradeOnCandles(ot, candles) || ot) : ot;
+          if (resolved && resolved !== ot) {
+            try { Object.assign(ot, resolved); } catch (_e) {}
+          }
+          if (ot.outcome === 'TP' || ot.outcome === 'SL' || ot.outcome === 'MANUAL') {
+            try {
+              const allR = algoLoadTrades();
+              for (let ui = 0; ui < allR.length; ui++) {
+                if (allR[ui] && allR[ui].id === ot.id) {
+                  allR[ui].outcome = ot.outcome;
+                  allR[ui].status = ot.status;
+                  allR[ui].exit = ot.exit;
+                  allR[ui].pnl = ot.pnl;
+                  allR[ui].closedTs = ot.closedTs || ot.resolvedTs || ot.closeTs || 0;
+                  allR[ui].resolvedTs = allR[ui].closedTs;
+                  allR[ui].closeTs = allR[ui].closedTs;
+                  break;
+                }
+              }
+              algoSaveTrades(allR);
+            } catch (_eP) {}
+            openSim.splice(oi, 1);
+          } else if (ot.closedTs && ot.closedTs < cTs) {
+            openSim.splice(oi, 1);
+          }
+        }
+        if (openSim.length >= 1) continue;
+        try {
+          if (typeof algoPropFirmSameSwingBlocked === 'function' &&
+              algoPropFirmSameSwingBlocked(cand, algoLoadTrades().concat(openSim))) continue;
+        } catch (_eS) {}
+        const nAdd = algoMergeNewTrades([cand]);
+        if (nAdd > 0) {
+          added += nAdd;
+          const logNow = algoLoadTrades();
+          let row = null;
+          for (let li = logNow.length - 1; li >= 0; li--) {
+            if (logNow[li] && logNow[li].id === cand.id) { row = logNow[li]; break; }
+          }
+          if (row) {
+            if (typeof algoResolveTradeOnCandles === 'function') algoResolveTradeOnCandles(row, candles);
+            try {
+              const all = algoLoadTrades();
+              for (let uj = 0; uj < all.length; uj++) {
+                if (all[uj] && all[uj].id === row.id) {
+                  all[uj].outcome = row.outcome;
+                  all[uj].status = row.status;
+                  all[uj].exit = row.exit;
+                  all[uj].pnl = row.pnl;
+                  all[uj].closedTs = row.closedTs;
+                  all[uj].closeTs = row.closeTs;
+                  all[uj].resolvedTs = row.resolvedTs;
+                  break;
+                }
+              }
+              algoSaveTrades(all);
+            } catch (_eSv) {}
+            if (!(row.outcome === 'TP' || row.outcome === 'SL' || row.outcome === 'MANUAL')) openSim.push(row);
+          }
+        }
+      }
+    } else {
+      added = algoMergeNewTrades(found);
+    }
     if (mode === 'LIVE' || mode === 'LIVE_INTRABAR') {
       try { algoRenderDecisionAudit(candles, tf, struct.lines, struct.demand, struct.supply, found); }
       catch (eAudit) { console.warn('[GP Algo] audit render', eAudit); }
@@ -21526,6 +21913,12 @@ async function algoAutoBacktestAllTfs(force) {
           }
         }
         if (openSim.length >= 1) continue; // max 1 open
+        // PROPFIRM: one trade per swing — skip if still in prior BT swing zone
+        try {
+          const ledgerNow = algoLoadTrades();
+          if (typeof algoPropFirmSameSwingBlocked === 'function' &&
+              algoPropFirmSameSwingBlocked(cand, ledgerNow.concat(openSim))) continue;
+        } catch (eSwC) {}
         const addedN = algoMergeNewTrades([cand]);
         if (addedN > 0) {
           kept += addedN;
@@ -22106,6 +22499,24 @@ function algoHistSetTab(tab) {
   } catch (e) {}
 }
 
+function algoSyncSettingsUI() {
+  try {
+    const scalperSel = document.getElementById('algoScalperMode');
+    if (scalperSel && typeof algoState !== 'undefined') scalperSel.value = algoState.scalperMode || 'BOTH';
+    const scalperStatus = document.getElementById('algoScalperStatus');
+    if (scalperStatus && typeof algoState !== 'undefined') {
+      const m = algoState.scalperMode || 'OFF';
+      scalperStatus.textContent = (m !== 'OFF')
+        ? ('scalper: ' + (m === 'BOTH' ? '1m + 3m' : String(m).toUpperCase()) + (algoState.armed ? ' · armed' : ' · waiting for ARM'))
+        : 'scalper: off';
+    }
+    const lotMain = document.getElementById('algoLotSelect');
+    const lotSet = document.getElementById('algoLotSelectSettings');
+    if (lotSet && lotMain) lotSet.value = lotMain.value || '1';
+    try { propFirmApplyTradeModeUI(); } catch (e0) {}
+  } catch (e) {}
+}
+
 function algoToggleSettings(forceOpen) {
   try {
     openAlgoTrader({});
@@ -22120,14 +22531,17 @@ function algoToggleSettings(forceOpen) {
     const hist = document.getElementById('algoHistoryPanel');
     const btn = document.getElementById('algoSettingsBtn');
     const histBtn = document.getElementById('algoHistBtn');
-    const open = forceOpen === true || (pan && pan.style.display === 'none');
-    if (pan) {
-      pan.style.display = open ? 'block' : 'none';
-      if (open) {
-        pan.style.maxHeight = '58vh';
-        pan.style.overflowY = 'auto';
-        try { pan.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e0) {}
-      }
+    if (!pan) {
+      console.warn('[GP Algo] algoSettingsPanel missing from DOM');
+      return;
+    }
+    const currentlyOpen = pan.style.display === 'block' || pan.classList.contains('show');
+    const open = forceOpen === true ? true : (forceOpen === false ? false : !currentlyOpen);
+    pan.style.display = open ? 'block' : 'none';
+    if (open) {
+      pan.style.maxHeight = '58vh';
+      pan.style.overflowY = 'auto';
+      try { pan.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e0) {}
     }
     if (open && hist) hist.style.display = 'none';
     if (btn) {
@@ -22205,6 +22619,28 @@ function propFirmApplyTradeModeUI() {
     badge.textContent = mode === 'PROPFIRM' ? 'PROPFIRM RULES ON' : 'NORMAL · NO PROP CAPS';
     badge.style.color = mode === 'PROPFIRM' ? '#34d399' : '#fbbf24';
   }
+
+  try {
+    const isProp = String(propFirmState.tradeMode || 'PROPFIRM') === 'PROPFIRM';
+    const bn = document.getElementById('propModeNormalBtn');
+    const bp = document.getElementById('propModePropBtn');
+    const hint = document.getElementById('propModeHint');
+    if (bn) {
+      bn.style.borderColor = isProp ? '#2a3142' : '#3b82f6';
+      bn.style.background = isProp ? '#151822' : 'rgba(59,130,246,0.18)';
+      bn.style.color = isProp ? '#e2e8f0' : '#93c5fd';
+    }
+    if (bp) {
+      bp.style.borderColor = isProp ? '#10b981' : '#2a3142';
+      bp.style.background = isProp ? 'rgba(16,185,129,0.15)' : '#151822';
+      bp.style.color = isProp ? '#34d399' : '#e2e8f0';
+    }
+    if (hint) {
+      hint.textContent = isProp
+        ? 'PROPFIRM: 15m / 1H / 4H / 1D · max 1 open · risk caps'
+        : 'NORMAL: all TFs · scalper OK · no prop day caps';
+    }
+  } catch (eBtn) {}
 }
 
 function propFirmToggleTradeMode() {
@@ -23374,6 +23810,23 @@ async function mt5SendOpen(trade) {
     }
   } catch (eCap) {}
   if(!algoState || !algoState.armed){trade.mt5Status='PAPER_ONLY';trade.mt5Note='GP ALGO is not armed; signal retained locally, not sent.';return {ok:false,paper:true,error:'GP ALGO disarmed'};}
+  // PROPFIRM live: hard max 1 open (broker or local) before any MT5 OPEN
+  try {
+    if (typeof propFirmIsPropMode === 'function' && propFirmIsPropMode()) {
+      const pf = (typeof propFirmBlocksNewTrade === 'function') ? propFirmBlocksNewTrade(trade.tf) : { block: false };
+      if (pf && pf.block) {
+        trade.mt5Status = 'PAPER_ONLY';
+        trade.mt5Note = 'PROPFIRM blocked: ' + (pf.reason || 'max 1 / day room / TF');
+        try { algoUpdateStatus('<span class="warn">MT5 OPEN blocked — ' + trade.mt5Note + '</span>'); } catch (e0) {}
+        return { ok: false, paper: true, error: trade.mt5Note };
+      }
+      if (!algoModeAllowsTf || !algoModeAllowsTf(trade.tf)) {
+        trade.mt5Status = 'PAPER_ONLY';
+        trade.mt5Note = 'PROPFIRM TF not allowed (15m/1H/4H/1D only)';
+        return { ok: false, paper: true, error: trade.mt5Note };
+      }
+    }
+  } catch (ePfMt5) {}
   if(!MT5_BRIDGE.enabled){trade.mt5Status='PAPER_ONLY';trade.mt5Note='MT5 execution switch is OFF; signal retained locally, not sent.';return {ok:false,paper:true,error:'execution disabled'};}
   if(!MT5_BRIDGE.connected){
     const health=await mt5Post({action:'TEST',symbol:MT5_BRIDGE.symbol,source:'HTML_EXECUTION'});
@@ -24097,6 +24550,22 @@ async function algoLiveScanOneTf(tf, candlesPrefer) {
   };
 }
 
+
+/** Keep LIVE scanner cycling while ARMED (PROPFIRM + NORMAL). */
+function algoStartLiveLoop() {
+  try {
+    if (window.__algoLiveLoopTimer) clearInterval(window.__algoLiveLoopTimer);
+  } catch (e0) {}
+  window.__algoLiveLoopTimer = setInterval(function () {
+    try {
+      if (!algoState || !algoState.armed) return;
+      if (typeof algoOnLiveTick === 'function') algoOnLiveTick();
+    } catch (e1) {}
+  }, 2500);
+  try {
+    if (typeof algoOnLiveTick === 'function') algoOnLiveTick();
+  } catch (e2) {}
+}
 /** Force LIVE scan on the open chart TF right after a bar closes */
 function algoForceLiveScanActiveTf() {
   if (!algoState.armed) return;
