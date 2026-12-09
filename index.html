@@ -19075,10 +19075,12 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
     // SL: beyond sweep extreme + ATR buffer
     // Wider logical SL: beyond structure + buffer so stop-hunts less likely to clip
     // Scalp: ≥0.90×ATR or $0.80 min beyond zone · Hold: 1.35×ATR
+    // 1H/4H/1D: TL-anchored tight SL (buffer beyond trendline only) so TP/SL resolve
+    // faster — avoid multi-hour full-swing holds on large HTF structure stops.
     const SL_BUF = 1.35;
     let sl, tp, risk;
     // HTF keeps RR 1:2. Micro scalp uses 1:1.5 (Gold 1–5m rarely pays full 1:2 before noise).
-    // 1H/4H/1D (prop + normal): TL-anchored SL + risk cap so TP=risk×2 stays reachable.
+    // 1H/4H/1D (prop + normal): SL = trendline ± small buffer; risk-capped so 2R is near.
     // 15m: structure-based OLD SL rules (struct extreme + 1.35×ATR buffer, RR 1:2).
     // Scalp 1m/3m/5m: structure SL with scalp caps (RR 1:1.5).
     // PROPFIRM: only 15m+ may open. NORMAL: all TFs including scalper.
@@ -19091,13 +19093,22 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
     if (side === 'BUY') {
       const z = Number(zonePx);
       const structLow = Math.min(c.l, (z > 0 ? z : c.l));
-      const anchorLow = (propHtfTight && z > 0) ? Math.min(z, c.l) : structLow;
+      // HTF: anchor SL to support trendline (not deep swing low) so invalidation is fast
+      const preferTlSl = (propHtfTight && z > 0);
       const buf = isScalpPush ? Math.max(atr * 0.90, 0.80)
-        : (propHtfTight ? Math.max(atr * 0.55, 1.20) : atr * SL_BUF);
-      sl = anchorLow - buf;
-      if (!(sl < entry) || !(sl < anchorLow + 1e-9)) sl = Math.min(entry, anchorLow) - buf;
-      // Keep SL beyond structure — never tighten into the zone
-      if (sl > anchorLow - buf * 0.5) sl = anchorLow - buf;
+        : (propHtfTight ? Math.max(atr * 0.28, 0.80) : atr * SL_BUF);
+      if (preferTlSl) {
+        // BUY: SL just BELOW support trendline (+ modest wick room only if already swept)
+        sl = z - buf;
+        if (c.l < z - atr * 0.12) sl = Math.min(sl, c.l - Math.max(atr * 0.18, 0.50));
+      } else {
+        const anchorLow = structLow;
+        sl = anchorLow - buf;
+        if (!(sl < entry) || !(sl < anchorLow + 1e-9)) sl = Math.min(entry, anchorLow) - buf;
+        // Keep SL beyond structure — never tighten into the zone
+        if (sl > anchorLow - buf * 0.5) sl = anchorLow - buf;
+      }
+      if (!(sl < entry)) sl = entry - buf;
       risk = Math.max(isScalpPush ? 0.60 : 0.40, entry - sl);
       if (!(risk > 0)) risk = atr * 0.55;
       if (isScalpPush) {
@@ -19110,14 +19121,16 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
         // SL stays at structure; TP from structure risk @ RR 1.5
         tp = entry + risk * RR_TARGET;
       } else if (propHtfTight) {
-        // 1H/4H/1D (prop + normal): skip late chase; cap risk ~1.85 ATR; TP = risk × 2
+        // 1H/4H/1D: tight TL SL — skip late chase; cap risk ~1.05 ATR so 2R hits sooner
         const distFromTl = (z > 0) ? Math.abs(entry - z) : 0;
-        if (distFromTl > atr * 1.35) return; // chased too far past TL
-        const maxRiskHtf = Math.max(atr * 1.85, 8.0);
-        const minRiskHtf = Math.max(atr * 0.40, 1.50);
+        if (distFromTl > atr * 1.10) return; // chased too far past TL
+        const maxRiskHtf = Math.max(atr * 1.05, 4.50);
+        const minRiskHtf = Math.max(atr * 0.30, 1.20);
         if (risk > maxRiskHtf) {
+          // Pull SL up toward TL + buffer (still beyond TL, never inside zone)
           sl = entry - maxRiskHtf;
-          if (z > 0 && sl > z - buf * 0.25) sl = z - buf;
+          if (z > 0) sl = Math.min(sl, z - buf);
+          if (!(sl < entry) || !(sl < z)) sl = z - buf;
           risk = Math.max(minRiskHtf, entry - sl);
           if (risk > maxRiskHtf) return;
         }
@@ -19136,11 +19149,11 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
       const structHigh = Math.max(c.h, (z > 0 ? z : c.h));
       const preferTlSl = (propHtfTight && z > 0);
       const buf = isScalpPush ? Math.max(atr * 0.90, 0.80)
-        : (propHtfTight ? Math.max(atr * 0.55, 1.20) : atr * SL_BUF);
+        : (propHtfTight ? Math.max(atr * 0.28, 0.80) : atr * SL_BUF);
       if (preferTlSl) {
-        // SELL: SL just above resistance trendline (+ modest wick room)
+        // SELL: SL just ABOVE resistance trendline (+ modest wick room)
         sl = z + buf;
-        if (c.h > z + atr * 0.15) sl = Math.max(sl, c.h + Math.max(atr * 0.25, 0.60));
+        if (c.h > z + atr * 0.12) sl = Math.max(sl, c.h + Math.max(atr * 0.18, 0.50));
       } else {
         sl = structHigh + buf;
       }
@@ -19157,13 +19170,15 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
         if (risk < minRisk) return;
         tp = entry - risk * RR_TARGET;
       } else if (propHtfTight) {
+        // 1H/4H/1D: tight TL SL above resistance — 2R resolves without full 8h swing
         const distFromTl = (z > 0) ? Math.abs(entry - z) : 0;
-        if (distFromTl > atr * 1.35) return; // late chase past resistance
-        const maxRiskHtf = Math.max(atr * 1.85, 8.0);
-        const minRiskHtf = Math.max(atr * 0.40, 1.50);
+        if (distFromTl > atr * 1.10) return; // late chase past resistance
+        const maxRiskHtf = Math.max(atr * 1.05, 4.50);
+        const minRiskHtf = Math.max(atr * 0.30, 1.20);
         if (risk > maxRiskHtf) {
           sl = entry + maxRiskHtf;
-          if (z > 0 && sl < z + buf * 0.25) sl = z + buf;
+          if (z > 0) sl = Math.max(sl, z + buf);
+          if (!(sl > entry) || !(sl > z)) sl = z + buf;
           risk = Math.max(minRiskHtf, sl - entry);
           if (risk > maxRiskHtf) return;
         }
