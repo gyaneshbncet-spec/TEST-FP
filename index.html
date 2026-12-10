@@ -4142,73 +4142,6 @@ canvas#tvCanvas {
         Never BUY only on discount / SELL only on premium · Never enter OB without confirmation · Never trust TL without real swings · Never treat wick as BOS · Never trade against 1D without validated reversal · Never chase impulse · Never unclear SL · Never raise risk after loss · Never compromise risk for score.<br><br>
         <b style="color:#94a3b8">Audit panel + Gold Execution Monitor show each rule PASS / WAIT / BLOCK on the live candle.</b>
       </div>
-      <div id="algoSettingsPanel" style="display:none;margin-top:8px;padding:12px;border-radius:12px;background:#0f131c;border:1px solid #243044">
-        <div class="algo-log-title" style="margin-bottom:10px">GP ALGO · SETTINGS</div>
-        <div style="display:grid;gap:10px;font-size:12px;color:#cbd5e1">
-          <div style="padding:10px;border-radius:10px;background:#12161f;border:1px solid #2a3142">
-            <div style="font-weight:800;color:#a78bfa;margin-bottom:8px;letter-spacing:0.4px">TRADE MODE</div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button type="button" id="propModeNormalBtn" onclick="propFirmSetTradeMode('NORMAL')" style="flex:1;min-width:110px;padding:9px 10px;border-radius:8px;border:1px solid #2a3142;background:#151822;color:#e2e8f0;font-weight:800;cursor:pointer">NORMAL</button>
-              <button type="button" id="propModePropBtn" onclick="propFirmSetTradeMode('PROPFIRM')" style="flex:1;min-width:110px;padding:9px 10px;border-radius:8px;border:1px solid #10b981;background:rgba(16,185,129,0.15);color:#34d399;font-weight:800;cursor:pointer">PROPFIRM</button>
-            </div>
-            <div id="propModeHint" style="margin-top:6px;font-size:11px;color:#94a3b8">PROPFIRM: 15m / 1H / 4H / 1D · max 1 open · risk caps</div>
-          </div>
-          <div style="padding:10px;border-radius:10px;background:#12161f;border:1px solid #2a3142">
-            <div style="font-weight:800;color:#fbbf24;margin-bottom:8px;letter-spacing:0.4px">PROP FIRM RISK</div>
-            <label style="display:block;font-size:11px;color:#94a3b8;margin-bottom:4px">Firm profile</label>
-            <select id="propFirmSelect" onchange="propFirmSelectFirm(this.value)" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid #2a3142;background:#0b0d12;color:#e5e7eb;margin-bottom:8px">
-              <option value="FivePctProp">5% Prop Firm</option>
-              <option value="FTMO">FTMO</option>
-              <option value="FundingPips">FundingPips</option>
-              <option value="TheFundedTrader">The Funded Trader</option>
-              <option value="FundedNext">FundedNext</option>
-              <option value="Apex">Apex Trader Funding</option>
-            </select>
-            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:8px">
-              <div>
-                <label style="display:block;font-size:10px;color:#94a3b8;margin-bottom:3px">Account $</label>
-                <input id="propAccountSize" type="number" min="1000" step="1000" onchange="propFirmOnChange()" style="width:100%;padding:8px;border-radius:8px;border:1px solid #2a3142;background:#0b0d12;color:#e5e7eb">
-              </div>
-              <div>
-                <label style="display:block;font-size:10px;color:#94a3b8;margin-bottom:3px">Max loss %</label>
-                <input id="propMaxLossPct" type="number" min="1" max="20" step="0.5" onchange="propFirmOnChange()" style="width:100%;padding:8px;border-radius:8px;border:1px solid #2a3142;background:#0b0d12;color:#e5e7eb">
-              </div>
-              <div>
-                <label style="display:block;font-size:10px;color:#94a3b8;margin-bottom:3px">Day loss %</label>
-                <input id="propDayLossPct" type="number" min="1" max="10" step="0.5" onchange="propFirmOnChange()" style="width:100%;padding:8px;border-radius:8px;border:1px solid #2a3142;background:#0b0d12;color:#e5e7eb">
-              </div>
-            </div>
-            <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:#cbd5e1;margin-bottom:8px;cursor:pointer">
-              <input type="checkbox" id="propOptimizeEnabled" onchange="propFirmOnChange()" style="accent-color:#10b981"> Enforce prop risk on entries
-            </label>
-            <button type="button" onclick="propFirmOptimizeSystem()" style="width:100%;padding:10px;border-radius:8px;border:none;background:linear-gradient(135deg,#059669,#2563eb);color:#fff;font-weight:800;cursor:pointer">OPTIMIZE SYSTEM FOR PROP FIRM</button>
-            <div id="propOptimizeStatus" style="margin-top:6px;font-size:11px;color:#94a3b8">Load firm profile then optimize to lock engine policy.</div>
-            <div id="propFirmRulesBox" style="margin-top:10px;font-size:11px;line-height:1.45"></div>
-            <div id="propFirmPreviewBox" style="margin-top:8px;font-size:11px;line-height:1.45"></div>
-          </div>
-          <div style="padding:10px;border-radius:10px;background:#12161f;border:1px solid #2a3142">
-            <div style="font-weight:800;color:#60a5fa;margin-bottom:8px;letter-spacing:0.4px">SCALPER / LOTS</div>
-            <label style="display:block;font-size:11px;color:#94a3b8;margin-bottom:4px">Scalper mode (NORMAL only · 1m/3m)</label>
-            <select id="algoScalperMode" onchange="algoSetScalperMode(this.value)" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid #2a3142;background:#0b0d12;color:#e5e7eb;margin-bottom:6px">
-              <option value="OFF">OFF</option>
-              <option value="1m">1m only</option>
-              <option value="3m">3m only</option>
-              <option value="BOTH">1m + 3m</option>
-            </select>
-            <div id="algoScalperStatus" style="font-size:11px;color:#94a3b8;margin-bottom:8px">scalper: off</div>
-            <label style="display:block;font-size:11px;color:#94a3b8;margin-bottom:4px">Preferred lot size</label>
-            <select id="algoLotSelectSettings" onchange="algoSetLotSize(this.value);var m=document.getElementById('algoLotSelect');if(m)m.value=this.value;" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid #2a3142;background:#0b0d12;color:#e5e7eb">
-              <option value="0.01">0.01</option>
-              <option value="0.05">0.05</option>
-              <option value="0.1">0.10</option>
-              <option value="0.25">0.25</option>
-              <option value="0.5">0.50</option>
-              <option value="1" selected>1.00</option>
-              <option value="2">2.00</option>
-            </select>
-          </div>
-        </div>
-      </div>
       <div id="algoHistoryPanel" style="display:none">
         <div class="algo-log-title" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
           <span>LIVE TRADE LEDGER <span id="algoLogCount" style="font-weight:600;color:#64748b"></span></span>
@@ -5882,18 +5815,11 @@ function executeTradingViewRayArchitecture(data) {
     }
 
     let lastTouch = b.i;
-    // After second pivot: count further tests; break on closed candle beyond line.
-    // BACKTEST (__algoBacktestStructBuild): keep line with touches up to break so mid-series
-    // 15m/1H bars still have valid historical TLs (not only unbroken lines near live price).
-    const offlineBuild = !!(typeof window !== 'undefined' && window.__algoBacktestStructBuild);
-    let brokenAt = -1;
+    // After second pivot: count further tests; break on closed candle beyond line
     for (let k = b.i + 1; k < n; k++) {
       const c = data[k], y = at(k), forming = (k === n - 1);
       const close = Number(c.c);
-      if (!forming && (side === 'res' ? close > y + breakTol : close < y - breakTol)) {
-        if (offlineBuild) { brokenAt = k; break; }
-        return null;
-      }
+      if (!forming && (side === 'res' ? close > y + breakTol : close < y - breakTol)) return null;
       const wick = side === 'res' ? Number(c.h) : Number(c.l);
       const held = side === 'res' ? close <= y + touchTol * 0.3 : close >= y - touchTol * 0.3;
       if (Math.abs(wick - y) <= touchTol && held && k - lastTouch >= pivotGap) {
@@ -5923,21 +5849,16 @@ function executeTradingViewRayArchitecture(data) {
 
     const projected = at(n - 1);
     const distance = Math.abs(livePx - projected);
-    // Live: near current price only. BACKTEST: keep historical TLs across the series (sim only).
-    if (!offlineBuild && distance > atr * (fast ? 8 : 7)) return null;
+    // Only keep lines still near live price (structure that matters now)
+    if (distance > atr * (fast ? 8 : 7)) return null;
 
     const strength = unique.length;
-    const scoreOff = strength * 120 + midTouches * 40 + span * 0.12;
-    const scoreLive = strength * 120 + midTouches * 40 + Math.max(0, 100 - distance / atr * 18) + span * 0.08;
     return {
       x1: a.i, y1: a.p, x2: b.i, y2: b.p, slope: slope, type: side,
       touches: unique, touchCount: strength, strength: strength,
       midTouches: midTouches, projNow: projected,
-      score: offlineBuild ? scoreOff : scoreLive,
-      source: offlineBuild ? 'PIVOT_STRENGTH_ENGINE_BT' : 'PIVOT_STRENGTH_ENGINE',
-      minTouches: minTouches,
-      brokenAt: offlineBuild && brokenAt >= 0 ? brokenAt : undefined,
-      simOnly: offlineBuild ? true : undefined
+      score: strength * 120 + midTouches * 40 + Math.max(0, 100 - distance / atr * 18) + span * 0.08,
+      source: 'PIVOT_STRENGTH_ENGINE', minTouches: minTouches
     };
   }
   for (let i = 0; i < highs.length - 1; i++) {
@@ -5953,72 +5874,59 @@ function executeTradingViewRayArchitecture(data) {
     }
   }
 
-  // Persist only lines that still pass touch rules on current series (no ghost rays).
-  // BACKTEST: skip live persistence merge — sim TLs built fresh from full history.
-  const offlineBuild = !!(typeof window !== 'undefined' && window.__algoBacktestStructBuild);
-  if (!offlineBuild) {
-    const shift = oldPack ? n - Number(oldPack.length || n) : 0;
-    for (let oi = 0; oi < oldRays.length; oi++) {
-      const old = oldRays[oi];
-      if (!old || (old.type !== 'sup' && old.type !== 'res')) continue;
-      if (old.simOnly || String(old.source || '').indexOf('_BT') >= 0) continue;
-      const r = Object.assign({}, old, { x1: Number(old.x1) + shift, x2: Number(old.x2) + shift });
-      const m = (Number(r.y2) - Number(r.y1)) / (Number(r.x2) - Number(r.x1));
-      if (!Number.isFinite(m) || r.x1 < 0 || r.x2 < 0 || r.x2 >= n) continue;
-      let liveTouches = 0, broken = false;
-      const lastClosed = Math.max(0, n - 2);
-      for (let k = Math.max(0, Math.floor(r.x1)); k <= lastClosed; k++) {
-        const y = Number(r.y1) + m * (k - Number(r.x1));
-        const c = data[k];
-        if (!c) continue;
-        const close = Number(c.c);
-        const beyond = r.type === 'res' ? (close > y + breakTol) : (close < y - breakTol);
-        if (beyond && k > r.x2) { broken = true; break; }
-        const wick = r.type === 'res' ? Number(c.h) : Number(c.l);
-        if (Math.abs(wick - y) <= touchTol * 1.1) liveTouches++;
-      }
-      if (broken) continue;
-      const need = fast ? 3 : 2;
-      if (liveTouches < need) continue;
-      const yNow = Number(r.y1) + m * ((n - 1) - Number(r.x1));
-      if (Math.abs(livePx - yNow) > atr * (fast ? 8 : 7)) continue;
-      const duplicate = candidates.some(function (q) {
-        return q.type === r.type && Math.abs(q.projNow - yNow) <= touchTol * 1.2 &&
-          Math.abs(q.slope - m) <= Math.max(0.008, atr * 0.02);
-      });
-      if (!duplicate) {
-        candidates.push(Object.assign({}, r, {
-          slope: m, projNow: yNow, touchCount: liveTouches, strength: liveTouches,
-          score: liveTouches * 100, source: 'PERSISTED_VALIDATED'
-        }));
-      }
+  // Persist only lines that still pass touch rules on current series (no ghost rays)
+  const shift = oldPack ? n - Number(oldPack.length || n) : 0;
+  for (let oi = 0; oi < oldRays.length; oi++) {
+    const old = oldRays[oi];
+    if (!old || (old.type !== 'sup' && old.type !== 'res')) continue;
+    const r = Object.assign({}, old, { x1: Number(old.x1) + shift, x2: Number(old.x2) + shift });
+    const m = (Number(r.y2) - Number(r.y1)) / (Number(r.x2) - Number(r.x1));
+    if (!Number.isFinite(m) || r.x1 < 0 || r.x2 < 0 || r.x2 >= n) continue;
+    // Re-count live touches on current candles
+    let liveTouches = 0, broken = false;
+    const lastClosed = Math.max(0, n - 2);
+    for (let k = Math.max(0, Math.floor(r.x1)); k <= lastClosed; k++) {
+      const y = Number(r.y1) + m * (k - Number(r.x1));
+      const c = data[k];
+      if (!c) continue;
+      const close = Number(c.c);
+      const beyond = r.type === 'res' ? (close > y + breakTol) : (close < y - breakTol);
+      if (beyond && k > r.x2) { broken = true; break; }
+      const wick = r.type === 'res' ? Number(c.h) : Number(c.l);
+      if (Math.abs(wick - y) <= touchTol * 1.1) liveTouches++;
+    }
+    if (broken) continue;
+    const need = fast ? 3 : 2;
+    if (liveTouches < need) continue; // drop weak / floating persisted lines
+    const yNow = Number(r.y1) + m * ((n - 1) - Number(r.x1));
+    if (Math.abs(livePx - yNow) > atr * (fast ? 8 : 7)) continue;
+    const duplicate = candidates.some(function (q) {
+      return q.type === r.type && Math.abs(q.projNow - yNow) <= touchTol * 1.2 &&
+        Math.abs(q.slope - m) <= Math.max(0.008, atr * 0.02);
+    });
+    if (!duplicate) {
+      candidates.push(Object.assign({}, r, {
+        slope: m, projNow: yNow, touchCount: liveTouches, strength: liveTouches,
+        score: liveTouches * 100, source: 'PERSISTED_VALIDATED'
+      }));
     }
   }
 
-  // Live: 2–3 per side. BACKTEST: more historical TLs so 15m/1H mid-series is covered (not plotted).
-  const pickLimit = offlineBuild ? (fast ? 14 : 18) : 3;
+  // Keep only strongest 2–3 per side (quality over quantity — no noise clutter)
   const pick = function (side) {
     return candidates.filter(function (r) { return r.type === side; })
       .sort(function (a, b) { return b.score - a.score; })
       .filter(function (r, i, arr) {
-        const tolProj = offlineBuild ? touchTol * 1.6 : touchTol * 0.85;
-        const tolSlope = offlineBuild ? Math.max(0.008, atr * 0.02) : Math.max(0.004, atr * 0.01);
         return !arr.slice(0, i).some(function (q) {
-          if (offlineBuild) {
-            if (Math.abs(q.x1 - r.x1) <= 2 && Math.abs(q.x2 - r.x2) <= 2 &&
-                Math.abs(q.y1 - r.y1) <= touchTol * 1.2 && Math.abs(q.y2 - r.y2) <= touchTol * 1.2)
-              return true;
-          }
-          return Math.abs(q.projNow - r.projNow) < tolProj && Math.abs(q.slope - r.slope) < tolSlope;
+          return Math.abs(q.projNow - r.projNow) < touchTol * 0.85 &&
+            Math.abs(q.slope - r.slope) < Math.max(0.004, atr * 0.01);
         });
       })
-      .slice(0, pickLimit);
+      .slice(0, fast ? 3 : 3);
   };
   const finalRays = pick('sup').concat(pick('res'));
   multiHorizonTrendlines = finalRays;
-  if (!offlineBuild) {
-    trendlinePersistenceCache.set(key, { length: n, rays: finalRays.map(function (r) { return Object.assign({}, r); }) });
-  }
+  trendlinePersistenceCache.set(key, { length: n, rays: finalRays.map(function (r) { return Object.assign({}, r); }) });
 }
 
 /** Live structure refresh for the visible chart only.
@@ -6389,9 +6297,7 @@ function drawTradingViewChart() {
   } catch (ePdDraw) { try { console.warn('[PD zones]', ePdDraw); } catch (_) {} }
 
   // All timeframes, including 5m, now use the unified pivot-strength trendline engine.
-  let __raysForChart = (multiHorizonTrendlines || []).filter(function (r) {
-    return r && !r.simOnly && String(r.source || '').indexOf('_BT') < 0;
-  });
+  let __raysForChart = (multiHorizonTrendlines || []).slice();
   try {
   __raysForChart.forEach(l => {
     if (!l) return;
@@ -15942,7 +15848,6 @@ function algoWickSweepsZone(c, side, zonePx, atr) {
 
 function algoNearLine(c, line, i, atr) {
   if (!line || line.x2 === line.x1) return false;
-  if (line.brokenAt != null && Number.isFinite(Number(line.brokenAt)) && i >= Number(line.brokenAt)) return false;
   const slope = (line.y2 - line.y1) / (line.x2 - line.x1);
   const px = line.y1 + slope * (i - line.x1);
   // Tight band: bar must actually reach the line (no random nearby area)
@@ -15976,7 +15881,6 @@ function algoNearestSupport(lines, c, i, atr) {
   for (let li = 0; li < lines.length; li++) {
     const l = lines[li];
     if (!l || l.type !== 'sup') continue;
-    if (l.brokenAt != null && Number.isFinite(Number(l.brokenAt)) && i >= Number(l.brokenAt)) continue;
     const slope = algoLineSlope(l);
     if (!Number.isFinite(slope)) continue;
     const px = Number(l.y1) + slope * (i - Number(l.x1));
@@ -18145,14 +18049,13 @@ function algoPropFirmZoneLocation(data, i, side, demand, supply, atr, tf) {
       if (!best || score < best.score) best = { ok: true, reason: 'demand zone', score: score, top: top, bot: bot };
     }
     if (best) return best;
-    // No demand OB: structure discount only — reject mid/EQ "beast" (45–55%) and premium
+    // No demand OB: use SAME dealing-range swing as structure / chart PD zones
     try {
       if (typeof algoGetDealingRangeSwing === 'function') {
         const drB = algoGetDealingRangeSwing(data, i, tf || (typeof state !== 'undefined' && state.tf_interval) || '15m');
         if (drB && drB.ok && drB.hi > drB.lo) {
           const pos = (px - drB.lo) / (drB.hi - drB.lo);
-          if (pos > 0.45) return { ok: false, reason: 'PROPFIRM BUY blocked — not true discount (pos ' + (pos * 100).toFixed(0) + '% · need ≤45% or demand OB)' };
-          if (pos >= 0.42 && pos <= 0.55) return { ok: false, reason: 'PROPFIRM BUY blocked — EQ/mid beast zone' };
+          if (pos > 0.52) return { ok: false, reason: 'not structure-discount (pos ' + (pos * 100).toFixed(0) + '%)' };
           return { ok: true, reason: 'structure discount ' + (pos * 100).toFixed(0) + '%' };
         }
       }
@@ -18164,7 +18067,7 @@ function algoPropFirmZoneLocation(data, i, side, demand, supply, atr, tf) {
     }
     if (!(rHi > rLo)) return { ok: false, reason: 'no range' };
     const pos = (px - rLo) / (rHi - rLo);
-    if (pos > 0.45) return { ok: false, reason: 'PROPFIRM BUY blocked — not zone-discount (pos ' + (pos * 100).toFixed(0) + '%)' };
+    if (pos > 0.52) return { ok: false, reason: 'not zone-discount (pos ' + (pos * 100).toFixed(0) + '%)' };
     return { ok: true, reason: 'swing discount ' + (pos * 100).toFixed(0) + '%' };
   }
   // SELL
@@ -18185,14 +18088,12 @@ function algoPropFirmZoneLocation(data, i, side, demand, supply, atr, tf) {
     if (!bestS || score < bestS.score) bestS = { ok: true, reason: 'supply zone', score: score, top: top, bot: bot };
   }
   if (bestS) return bestS;
-  // No supply OB: structure premium only — reject mid/EQ beast and discount
   try {
     if (typeof algoGetDealingRangeSwing === 'function') {
       const drS = algoGetDealingRangeSwing(data, i, tf || (typeof state !== 'undefined' && state.tf_interval) || '15m');
       if (drS && drS.ok && drS.hi > drS.lo) {
         const pos2 = (px - drS.lo) / (drS.hi - drS.lo);
-        if (pos2 < 0.55) return { ok: false, reason: 'PROPFIRM SELL blocked — not true premium (pos ' + (pos2 * 100).toFixed(0) + '% · need ≥55% or supply OB)' };
-        if (pos2 >= 0.45 && pos2 <= 0.58) return { ok: false, reason: 'PROPFIRM SELL blocked — EQ/mid beast zone' };
+        if (pos2 < 0.48) return { ok: false, reason: 'not structure-premium (pos ' + (pos2 * 100).toFixed(0) + '%)' };
         return { ok: true, reason: 'structure premium ' + (pos2 * 100).toFixed(0) + '%' };
       }
     }
@@ -18204,7 +18105,7 @@ function algoPropFirmZoneLocation(data, i, side, demand, supply, atr, tf) {
   }
   if (!(rHi2 > rLo2)) return { ok: false, reason: 'no range' };
   const pos2 = (px - rLo2) / (rHi2 - rLo2);
-  if (pos2 < 0.55) return { ok: false, reason: 'PROPFIRM SELL blocked — not zone-premium (pos ' + (pos2 * 100).toFixed(0) + '%)' };
+  if (pos2 < 0.48) return { ok: false, reason: 'not zone-premium (pos ' + (pos2 * 100).toFixed(0) + '%)' };
   return { ok: true, reason: 'swing premium ' + (pos2 * 100).toFixed(0) + '%' };
 }
 
@@ -18295,7 +18196,6 @@ function algoScalpPremiumDiscount(data, i, side, lookback, tf) {
  */
 function algoTlTouchGateOk(line, barI, strongRej, structBreakIndex, anyRej) {
   if (!line) return false;
-  if (line.brokenAt != null && Number.isFinite(Number(line.brokenAt)) && barI >= Number(line.brokenAt)) return false;
   const hasStrong = !!strongRej;
   const hasAny = !!(anyRej || strongRej);
   if (!hasAny) return false; // some rejection always required
@@ -19075,12 +18975,10 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
     // SL: beyond sweep extreme + ATR buffer
     // Wider logical SL: beyond structure + buffer so stop-hunts less likely to clip
     // Scalp: ≥0.90×ATR or $0.80 min beyond zone · Hold: 1.35×ATR
-    // 1H/4H/1D: TL-anchored tight SL (buffer beyond trendline only) so TP/SL resolve
-    // faster — avoid multi-hour full-swing holds on large HTF structure stops.
     const SL_BUF = 1.35;
     let sl, tp, risk;
     // HTF keeps RR 1:2. Micro scalp uses 1:1.5 (Gold 1–5m rarely pays full 1:2 before noise).
-    // 1H/4H/1D (prop + normal): SL = trendline ± small buffer; risk-capped so 2R is near.
+    // 1H/4H/1D (prop + normal): TL-anchored SL + risk cap so TP=risk×2 stays reachable.
     // 15m: structure-based OLD SL rules (struct extreme + 1.35×ATR buffer, RR 1:2).
     // Scalp 1m/3m/5m: structure SL with scalp caps (RR 1:1.5).
     // PROPFIRM: only 15m+ may open. NORMAL: all TFs including scalper.
@@ -19093,22 +18991,13 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
     if (side === 'BUY') {
       const z = Number(zonePx);
       const structLow = Math.min(c.l, (z > 0 ? z : c.l));
-      // HTF: anchor SL to support trendline (not deep swing low) so invalidation is fast
-      const preferTlSl = (propHtfTight && z > 0);
+      const anchorLow = (propHtfTight && z > 0) ? Math.min(z, c.l) : structLow;
       const buf = isScalpPush ? Math.max(atr * 0.90, 0.80)
-        : (propHtfTight ? Math.max(atr * 0.28, 0.80) : atr * SL_BUF);
-      if (preferTlSl) {
-        // BUY: SL just BELOW support trendline (+ modest wick room only if already swept)
-        sl = z - buf;
-        if (c.l < z - atr * 0.12) sl = Math.min(sl, c.l - Math.max(atr * 0.18, 0.50));
-      } else {
-        const anchorLow = structLow;
-        sl = anchorLow - buf;
-        if (!(sl < entry) || !(sl < anchorLow + 1e-9)) sl = Math.min(entry, anchorLow) - buf;
-        // Keep SL beyond structure — never tighten into the zone
-        if (sl > anchorLow - buf * 0.5) sl = anchorLow - buf;
-      }
-      if (!(sl < entry)) sl = entry - buf;
+        : (propHtfTight ? Math.max(atr * 0.55, 1.20) : atr * SL_BUF);
+      sl = anchorLow - buf;
+      if (!(sl < entry) || !(sl < anchorLow + 1e-9)) sl = Math.min(entry, anchorLow) - buf;
+      // Keep SL beyond structure — never tighten into the zone
+      if (sl > anchorLow - buf * 0.5) sl = anchorLow - buf;
       risk = Math.max(isScalpPush ? 0.60 : 0.40, entry - sl);
       if (!(risk > 0)) risk = atr * 0.55;
       if (isScalpPush) {
@@ -19121,16 +19010,14 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
         // SL stays at structure; TP from structure risk @ RR 1.5
         tp = entry + risk * RR_TARGET;
       } else if (propHtfTight) {
-        // 1H/4H/1D: tight TL SL — skip late chase; cap risk ~1.05 ATR so 2R hits sooner
+        // 1H/4H/1D (prop + normal): skip late chase; cap risk ~1.85 ATR; TP = risk × 2
         const distFromTl = (z > 0) ? Math.abs(entry - z) : 0;
-        if (distFromTl > atr * 1.10) return; // chased too far past TL
-        const maxRiskHtf = Math.max(atr * 1.05, 4.50);
-        const minRiskHtf = Math.max(atr * 0.30, 1.20);
+        if (distFromTl > atr * 1.35) return; // chased too far past TL
+        const maxRiskHtf = Math.max(atr * 1.85, 8.0);
+        const minRiskHtf = Math.max(atr * 0.40, 1.50);
         if (risk > maxRiskHtf) {
-          // Pull SL up toward TL + buffer (still beyond TL, never inside zone)
           sl = entry - maxRiskHtf;
-          if (z > 0) sl = Math.min(sl, z - buf);
-          if (!(sl < entry) || !(sl < z)) sl = z - buf;
+          if (z > 0 && sl > z - buf * 0.25) sl = z - buf;
           risk = Math.max(minRiskHtf, entry - sl);
           if (risk > maxRiskHtf) return;
         }
@@ -19149,11 +19036,11 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
       const structHigh = Math.max(c.h, (z > 0 ? z : c.h));
       const preferTlSl = (propHtfTight && z > 0);
       const buf = isScalpPush ? Math.max(atr * 0.90, 0.80)
-        : (propHtfTight ? Math.max(atr * 0.28, 0.80) : atr * SL_BUF);
+        : (propHtfTight ? Math.max(atr * 0.55, 1.20) : atr * SL_BUF);
       if (preferTlSl) {
-        // SELL: SL just ABOVE resistance trendline (+ modest wick room)
+        // SELL: SL just above resistance trendline (+ modest wick room)
         sl = z + buf;
-        if (c.h > z + atr * 0.12) sl = Math.max(sl, c.h + Math.max(atr * 0.18, 0.50));
+        if (c.h > z + atr * 0.15) sl = Math.max(sl, c.h + Math.max(atr * 0.25, 0.60));
       } else {
         sl = structHigh + buf;
       }
@@ -19170,15 +19057,13 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
         if (risk < minRisk) return;
         tp = entry - risk * RR_TARGET;
       } else if (propHtfTight) {
-        // 1H/4H/1D: tight TL SL above resistance — 2R resolves without full 8h swing
         const distFromTl = (z > 0) ? Math.abs(entry - z) : 0;
-        if (distFromTl > atr * 1.10) return; // late chase past resistance
-        const maxRiskHtf = Math.max(atr * 1.05, 4.50);
-        const minRiskHtf = Math.max(atr * 0.30, 1.20);
+        if (distFromTl > atr * 1.35) return; // late chase past resistance
+        const maxRiskHtf = Math.max(atr * 1.85, 8.0);
+        const minRiskHtf = Math.max(atr * 0.40, 1.50);
         if (risk > maxRiskHtf) {
           sl = entry + maxRiskHtf;
-          if (z > 0) sl = Math.max(sl, z + buf);
-          if (!(sl > entry) || !(sl > z)) sl = z + buf;
+          if (z > 0 && sl < z + buf * 0.25) sl = z + buf;
           risk = Math.max(minRiskHtf, sl - entry);
           if (risk > maxRiskHtf) return;
         }
@@ -19945,10 +19830,8 @@ function algoCandlesForTradeTf(tf) {
 function algoResolveTradeOnCandles(t, candles) {
   if (!t) return t;
   if (t.outcome === 'TP' || t.outcome === 'SL' || t.outcome === 'MANUAL') return t;
-  if (t.status === 'TP' || t.status === 'SL' || t.status === 'MANUAL_CLOSE') {
-    t.outcome = t.outcome || t.status;
-    if (!t.closedTs) t.closedTs = Number(t.closeTs || t.resolvedTs || t.resolvedAt || t.ts) || Date.now();
-    return t;
+  if (t.status === 'TP' || t.status === 'SL') {
+    return Object.assign({}, t, { outcome: t.status });
   }
 
   const entry = Number(t.entry);
@@ -19958,14 +19841,12 @@ function algoResolveTradeOnCandles(t, candles) {
     return Object.assign({}, t, { status: 'OPEN', outcome: null });
   }
 
-  // Prefer explicit series (backtest TF candles). Fall back to store only if needed.
-  let series = (Array.isArray(candles) && candles.length >= 2) ? candles : null;
+  let series = candles;
   const tf = String(t.tf || '');
-  if ((!series || series.length < 10) && tf) {
+  if (tf) {
     const own = algoCandlesForTradeTf(tf);
     if (own && own.length >= 10) series = own;
   }
-  if (!series) series = candles;
 
   const isBuy = t.side === 'BUY';
   // Broken geometry → leave OPEN
@@ -20000,26 +19881,14 @@ function algoResolveTradeOnCandles(t, candles) {
   if (start < 0 && t.barIndex != null && Number(t.barIndex) >= 0) {
     start = Number(t.barIndex) + 1;
   }
-  if (start < 0 && t.ts) {
-    // BACKTEST: match entry time to candle close/slot
-    const tTs = Number(t.ts) || 0;
-    let best = -1, bestD = 1e15;
-    for (let i = 0; i < series.length; i++) {
-      const ct = Number(series[i].closeTime || series[i].barSlot || 0) || 0;
-      if (!ct) continue;
-      const d = Math.abs(ct - tTs);
-      if (d < bestD) { bestD = d; best = i; }
-    }
-    if (best >= 0) start = best + 1;
-  }
   if (start < 0) {
     let best = -1, bestD = 1e9;
     for (let i = 0; i < series.length; i++) {
-      const d = Math.abs(Number(series[i].c) - entry);
+      const d = Math.abs(series[i].c - entry);
       if (d < bestD) { bestD = d; best = i; }
     }
-    // Gold: allow wider match so hist resolves (stuck OPEN blocked all later swings)
-    if (best >= 0 && bestD <= 12.0) start = best + 1;
+    // Only accept tight match — otherwise MTM only (do not false-scan)
+    if (best >= 0 && bestD <= 3.0) start = best + 1;
     else return mtmOnly();
   }
   if (start < 1) start = 1;
@@ -20211,76 +20080,6 @@ function algoComputeStats(list) {
   };
 }
 
-/**
- * PROPFIRM BACKTEST: one trade per swing (same as live desk discipline).
- * Blocks another entry on the same side while price is still in the prior
- * trade's swing zone — even after that trade has already hit TP/SL.
- * A new swing is allowed when price has left the zone or enough bars pass,
- * or an opposite-side trade marks structure change.
- */
-function algoPropFirmSameSwingBlocked(t, log) {
-  try {
-    if (!t) return false;
-    if (String(t.source || '').toUpperCase() !== 'BACKTEST') return false;
-    if (typeof propFirmIsPropMode === 'function' && !propFirmIsPropMode()) return false;
-    if (String(t.tradeMode || '').toUpperCase() === 'NORMAL') return false;
-    const side = String(t.side || '').toUpperCase();
-    if (side !== 'BUY' && side !== 'SELL') return false;
-    const entry = Number(t.entry) || Number(t.zone) || 0;
-    if (!(entry > 0)) return false;
-    const tTs = Number(t.ts) || 0;
-    const tTf = String(t.tf || '').toLowerCase();
-    const stepMs = (typeof ALGO_TF_SECONDS !== 'undefined' && ALGO_TF_SECONDS[tTf]
-      ? ALGO_TF_SECONDS[tTf] : 900) * 1000;
-    // Tight same-swing anti-stack only (same TF). Max-1 OPEN already covers concurrent risk.
-    // Prior over-wide zone + cross-TF 6h lock collapsed 100+ signals to ~8.
-    // Tight anti-stack only (same candle retest). Max-1 OPEN until TP/SL is the real rule.
-    const swingBarsByTf = { '15m': 3, '1h': 2, '4h': 2, '1d': 1 };
-    const swingBars = swingBarsByTf[tTf] || 2;
-    const swingMs = stepMs * swingBars;
-    const sl = Number(t.sl) || 0;
-    const risk = (sl > 0) ? Math.abs(entry - sl) : 0;
-    const zoneTol = Math.max(2.5, risk > 0 ? risk * 0.45 : 4);
-    const rows = Array.isArray(log) ? log : [];
-    for (let i = 0; i < rows.length; i++) {
-      const e = rows[i];
-      if (!e) continue;
-      if (String(e.source || '').toUpperCase() !== 'BACKTEST') continue;
-      if (String(e.tradeMode || '').toUpperCase() === 'NORMAL') continue;
-      if (String(e.side || '').toUpperCase() !== side) continue;
-      // SAME TF only — different TF free after prior close (max-1 open)
-      if (String(e.tf || '').toLowerCase() !== tTf) continue;
-      const eEntry = Number(e.entry) || Number(e.zone) || 0;
-      if (!(eEntry > 0)) continue;
-      if (Math.abs(eEntry - entry) > zoneTol) continue;
-      const eTs = Number(e.ts) || 0;
-      if (tTs && eTs && tTs < eTs) continue;
-      if (!tTs || !eTs || Math.abs(tTs - eTs) <= swingMs) return true;
-    }
-    return false;
-  } catch (eSwing) {
-    return false;
-  }
-}
-
-
-/** True if trade is still OPEN at time atTs (no TP/SL yet, or closed after atTs). */
-function algoBtIsOpenAt(e, atTs) {
-  if (!e) return false;
-  const outcome = String(e.outcome || '').toUpperCase();
-  const status = String(e.status || '').toUpperCase();
-  const closed = (outcome === 'TP' || outcome === 'SL' || outcome === 'MANUAL' ||
-    status === 'TP' || status === 'SL' || status === 'MANUAL_CLOSE');
-  if (closed) {
-    const closedTs = Number(e.closedTs || e.closeTs || e.resolvedTs || e.resolvedAt || 0);
-    // Closed at/before atTs → not open. Missing closedTs with outcome → treated closed.
-    if (!closedTs || !atTs) return false;
-    return closedTs > atTs;
-  }
-  // No close → still open (live parity: cannot stack until flat)
-  return true;
-}
-
 function algoMergeNewTrades(candidates) {
   const log = algoLoadTrades();
   const ids = new Set(log.map(function (t) { return t && t.id; }).filter(Boolean));
@@ -20316,39 +20115,37 @@ function algoMergeNewTrades(candidates) {
     try {
       if (typeof algoModeAllowsTf === 'function' && !algoModeAllowsTf(t.tf)) return;
     } catch (eModeM) {}
-    // BACKTEST = LIVE parity: ONE open trade until TP/SL — no new entry while flat not true.
-    // PROPFIRM: max 1 open across all TFs. NORMAL: max 1 open per TF (same as live ALGO_MAX_OPEN_PER_TF).
+    // PROPFIRM BACKTEST: same risk rules as live — max 1 OPEN at a time (chronological)
     try {
-      const isBt = String(t.source || '').toUpperCase() === 'BACKTEST';
-      if (isBt) {
+      const isBtProp = String(t.source || '').toUpperCase() === 'BACKTEST';
+      if (isBtProp && typeof propFirmIsPropMode === 'function' && propFirmIsPropMode()) {
         const tTs = Number(t.ts) || 0;
-        const tTf = String(t.tf || '').toLowerCase();
-        const propOn = (typeof propFirmIsPropMode === 'function' && propFirmIsPropMode()) ||
-          String(t.tradeMode || '').toUpperCase() === 'PROPFIRM';
         let openAtTime = 0;
         for (let li = 0; li < log.length; li++) {
           const e = log[li];
-          if (!e || String(e.source || '').toUpperCase() !== 'BACKTEST') continue;
+          if (!e || String(e.tradeMode || '').toUpperCase() !== 'PROPFIRM') continue;
+          if (String(e.source || '').toUpperCase() !== 'BACKTEST') continue;
           const eTs = Number(e.ts) || 0;
-          if (eTs > tTs) continue;
-          if (!propOn) {
-            // NORMAL: only count same TF
-            if (String(e.tf || '').toLowerCase() !== tTf) continue;
-          }
-          if (typeof algoBtIsOpenAt === 'function') {
-            if (algoBtIsOpenAt(e, tTs)) openAtTime++;
-          } else {
-            const oc = String(e.outcome || e.status || '').toUpperCase();
-            if (!(oc === 'TP' || oc === 'SL' || oc === 'MANUAL' || oc === 'MANUAL_CLOSE')) openAtTime++;
-          }
+          if (eTs > tTs) continue; // only prior/equal in time
+          const stillOpen = (function () {
+            const closedTs = Number(e.closedTs || e.closeTs || e.resolvedTs || e.resolvedAt || 0);
+            if (e.outcome === 'TP' || e.outcome === 'SL' || e.outcome === 'MANUAL') {
+              // Closed outcome — free the slot (with or without timestamp)
+              if (!closedTs || closedTs <= tTs) return false;
+              return false;
+            }
+            if (e.status === 'TP' || e.status === 'SL' || e.status === 'MANUAL_CLOSE') {
+              if (!closedTs || closedTs <= tTs) return false;
+              return false;
+            }
+            // Still OPEN only if no close outcome
+            return true;
+          })();
+          if (stillOpen) openAtTime++;
         }
-        if (openAtTime >= 1) return; // wait until TP/SL — same as live flat rule
+        if (openAtTime >= 1) return; // PROPFIRM max 1 open
       }
     } catch (ePropBt) {}
-    // Near-duplicate same swing retest (tight) — does not replace max-1-open
-    try {
-      if (typeof algoPropFirmSameSwingBlocked === 'function' && algoPropFirmSameSwingBlocked(t, log)) return;
-    } catch (eSwM) {}
     // STALE-SIGNAL GUARD: a live/scalper candidate must be sitting on a recent
     // candle, not one whose close has already passed by several bars. Without
     // this, a TF that wasn't scanned for a while could surface an old signal as
@@ -21051,13 +20848,6 @@ function algoToggleArm() {
     } catch (eH) {}
     // Arm starts LIVE scanning only. Backtests run only when the user presses BACKTEST ALL TF.
     try { algoScanNow('LIVE'); } catch (e) {}
-    try {
-      if (typeof algoStartLiveLoop === 'function') algoStartLiveLoop();
-    } catch (eLoop) {}
-  } else {
-    try {
-      if (window.__algoLiveLoopTimer) { clearInterval(window.__algoLiveLoopTimer); window.__algoLiveLoopTimer = null; }
-    } catch (eStop) {}
   }
 }
 
@@ -21257,7 +21047,7 @@ async function algoGetCandlesForTf(tf, allowFetch, forceRefresh) {
 }
 
 /** Build structure on a private candle set; restores ALL UI globals afterward */
-function algoBuildStructureOffline(candles, tf, forBacktest) {
+function algoBuildStructureOffline(candles, tf) {
   const empty = { lines: [], demand: [], supply: [], linesN: 0, demN: 0, supN: 0 };
   if (!candles || candles.length < 25) return empty;
   const bak = {
@@ -21271,12 +21061,12 @@ function algoBuildStructureOffline(candles, tf, forBacktest) {
     rays: (typeof multiHorizonTrendlines !== 'undefined') ? multiHorizonTrendlines.slice() : []
   };
   try {
+    // Temporary context for builders only — always restored in finally
     state.chartAsset = 'gold';
     state.tf_interval = tf;
     state.tf_seconds = ALGO_TF_SECONDS[tf] || 900;
+    // Offline/backtest: keep FULL historical ray set (not only lines near last bar)
     window.__algoOfflineStructBuild = true;
-    // BACKTEST only: historical TL simulation (keep broken mid-series lines; no live-price filter)
-    window.__algoBacktestStructBuild = !!forBacktest;
     if (typeof scanAndStoreOrderBlocks === 'function') scanAndStoreOrderBlocks(candles);
     if (typeof executeTradingViewRayArchitecture === 'function') executeTradingViewRayArchitecture(candles);
     const lines = (multiHorizonTrendlines || []).slice();
@@ -21284,16 +21074,13 @@ function algoBuildStructureOffline(candles, tf, forBacktest) {
     const supply = (storedSupplyOBs || []).slice();
     try {
       if (!chartStore.gold) chartStore.gold = {};
-      const isBtStruct = !!forBacktest;
-      const prevRays = (chartStore.gold[tf] && chartStore.gold[tf].rays) ? chartStore.gold[tf].rays.slice() : [];
       chartStore.gold[tf] = {
         candles: candles.slice(),
         demand: demand.slice(),
         supply: supply.slice(),
         allDemand: (allCandidateDemandOBs || []).slice(),
         allSupply: (allCandidateSupplyOBs || []).slice(),
-        // Do not overwrite live chart rays with sim-only BT rays
-        rays: isBtStruct ? prevRays : lines.slice()
+        rays: lines.slice()
       };
     } catch (eC) {}
     return {
@@ -21308,8 +21095,8 @@ function algoBuildStructureOffline(candles, tf, forBacktest) {
     console.warn('[GP Algo] structure build fail', tf, e);
     return empty;
   } finally {
+    // ALWAYS restore — open chart TF must never stick
     try { window.__algoOfflineStructBuild = false; } catch (eOff) {}
-    try { window.__algoBacktestStructBuild = false; } catch (eBt) {}
     try {
       state.chartAsset = bak.asset;
       state.tf_interval = bak.tf;
@@ -21623,7 +21410,7 @@ async function algoScanTf(tf, mode, allowFetch) {
   }
   window.__algoLiveScanStage = 'build market structure ' + tf;
   let struct;
-  try { struct = algoBuildStructureOffline(candles, tf, forceBt); }
+  try { struct = algoBuildStructureOffline(candles, tf); }
   catch (structureErr) {
     console.warn('[GP Algo] structure failed', tf, structureErr);
     return { added: 0, scanned: candles.length, tf: tf, candidates: 0, err: 'structure: ' + (structureErr && structureErr.message || structureErr) };
@@ -21659,85 +21446,7 @@ async function algoScanTf(tf, mode, allowFetch) {
   let added = 0;
   if (!skipMerge) {
     window.__algoLiveScanStage = 'merge signals ' + tf;
-    const isBtMode = String(mode || '').toUpperCase() === 'BACKTEST';
-    // ALL BACKTEST (PROPFIRM + NORMAL): chronological merge — one open until TP/SL
-    // then next swing may enter (live desk parity). Never bulk-insert OPEN stacks.
-    if (isBtMode && Array.isArray(found) && found.length >= 1) {
-      found = found.slice().sort(function (a, b) {
-        return (Number(a.ts) || 0) - (Number(b.ts) || 0);
-      });
-      const openSim = [];
-      for (let fi = 0; fi < found.length; fi++) {
-        const cand = found[fi];
-        if (!cand) continue;
-        const cTs = Number(cand.ts) || 0;
-        for (let oi = openSim.length - 1; oi >= 0; oi--) {
-          const ot = openSim[oi];
-          const resolved = (typeof algoResolveTradeOnCandles === 'function')
-            ? (algoResolveTradeOnCandles(ot, candles) || ot) : ot;
-          if (resolved && resolved !== ot) {
-            try { Object.assign(ot, resolved); } catch (_e) {}
-          }
-          if (ot.outcome === 'TP' || ot.outcome === 'SL' || ot.outcome === 'MANUAL') {
-            try {
-              const allR = algoLoadTrades();
-              for (let ui = 0; ui < allR.length; ui++) {
-                if (allR[ui] && allR[ui].id === ot.id) {
-                  allR[ui].outcome = ot.outcome;
-                  allR[ui].status = ot.status;
-                  allR[ui].exit = ot.exit;
-                  allR[ui].pnl = ot.pnl;
-                  allR[ui].closedTs = ot.closedTs || ot.resolvedTs || ot.closeTs || 0;
-                  allR[ui].resolvedTs = allR[ui].closedTs;
-                  allR[ui].closeTs = allR[ui].closedTs;
-                  break;
-                }
-              }
-              algoSaveTrades(allR);
-            } catch (_eP) {}
-            openSim.splice(oi, 1);
-          } else if (ot.closedTs && ot.closedTs < cTs) {
-            openSim.splice(oi, 1);
-          }
-        }
-        if (openSim.length >= 1) continue;
-        try {
-          if (typeof algoPropFirmSameSwingBlocked === 'function' &&
-              algoPropFirmSameSwingBlocked(cand, algoLoadTrades().concat(openSim))) continue;
-        } catch (_eS) {}
-        const nAdd = algoMergeNewTrades([cand]);
-        if (nAdd > 0) {
-          added += nAdd;
-          const logNow = algoLoadTrades();
-          let row = null;
-          for (let li = logNow.length - 1; li >= 0; li--) {
-            if (logNow[li] && logNow[li].id === cand.id) { row = logNow[li]; break; }
-          }
-          if (row) {
-            if (typeof algoResolveTradeOnCandles === 'function') algoResolveTradeOnCandles(row, candles);
-            try {
-              const all = algoLoadTrades();
-              for (let uj = 0; uj < all.length; uj++) {
-                if (all[uj] && all[uj].id === row.id) {
-                  all[uj].outcome = row.outcome;
-                  all[uj].status = row.status;
-                  all[uj].exit = row.exit;
-                  all[uj].pnl = row.pnl;
-                  all[uj].closedTs = row.closedTs;
-                  all[uj].closeTs = row.closeTs;
-                  all[uj].resolvedTs = row.resolvedTs;
-                  break;
-                }
-              }
-              algoSaveTrades(all);
-            } catch (_eSv) {}
-            if (!(row.outcome === 'TP' || row.outcome === 'SL' || row.outcome === 'MANUAL')) openSim.push(row);
-          }
-        }
-      }
-    } else {
-      added = algoMergeNewTrades(found);
-    }
+    added = algoMergeNewTrades(found);
     if (mode === 'LIVE' || mode === 'LIVE_INTRABAR') {
       try { algoRenderDecisionAudit(candles, tf, struct.lines, struct.demand, struct.supply, found); }
       catch (eAudit) { console.warn('[GP Algo] audit render', eAudit); }
@@ -21928,12 +21637,6 @@ async function algoAutoBacktestAllTfs(force) {
           }
         }
         if (openSim.length >= 1) continue; // max 1 open
-        // PROPFIRM: one trade per swing — skip if still in prior BT swing zone
-        try {
-          const ledgerNow = algoLoadTrades();
-          if (typeof algoPropFirmSameSwingBlocked === 'function' &&
-              algoPropFirmSameSwingBlocked(cand, ledgerNow.concat(openSim))) continue;
-        } catch (eSwC) {}
         const addedN = algoMergeNewTrades([cand]);
         if (addedN > 0) {
           kept += addedN;
@@ -22514,24 +22217,6 @@ function algoHistSetTab(tab) {
   } catch (e) {}
 }
 
-function algoSyncSettingsUI() {
-  try {
-    const scalperSel = document.getElementById('algoScalperMode');
-    if (scalperSel && typeof algoState !== 'undefined') scalperSel.value = algoState.scalperMode || 'BOTH';
-    const scalperStatus = document.getElementById('algoScalperStatus');
-    if (scalperStatus && typeof algoState !== 'undefined') {
-      const m = algoState.scalperMode || 'OFF';
-      scalperStatus.textContent = (m !== 'OFF')
-        ? ('scalper: ' + (m === 'BOTH' ? '1m + 3m' : String(m).toUpperCase()) + (algoState.armed ? ' · armed' : ' · waiting for ARM'))
-        : 'scalper: off';
-    }
-    const lotMain = document.getElementById('algoLotSelect');
-    const lotSet = document.getElementById('algoLotSelectSettings');
-    if (lotSet && lotMain) lotSet.value = lotMain.value || '1';
-    try { propFirmApplyTradeModeUI(); } catch (e0) {}
-  } catch (e) {}
-}
-
 function algoToggleSettings(forceOpen) {
   try {
     openAlgoTrader({});
@@ -22546,17 +22231,14 @@ function algoToggleSettings(forceOpen) {
     const hist = document.getElementById('algoHistoryPanel');
     const btn = document.getElementById('algoSettingsBtn');
     const histBtn = document.getElementById('algoHistBtn');
-    if (!pan) {
-      console.warn('[GP Algo] algoSettingsPanel missing from DOM');
-      return;
-    }
-    const currentlyOpen = pan.style.display === 'block' || pan.classList.contains('show');
-    const open = forceOpen === true ? true : (forceOpen === false ? false : !currentlyOpen);
-    pan.style.display = open ? 'block' : 'none';
-    if (open) {
-      pan.style.maxHeight = '58vh';
-      pan.style.overflowY = 'auto';
-      try { pan.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e0) {}
+    const open = forceOpen === true || (pan && pan.style.display === 'none');
+    if (pan) {
+      pan.style.display = open ? 'block' : 'none';
+      if (open) {
+        pan.style.maxHeight = '58vh';
+        pan.style.overflowY = 'auto';
+        try { pan.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e0) {}
+      }
     }
     if (open && hist) hist.style.display = 'none';
     if (btn) {
@@ -22634,28 +22316,6 @@ function propFirmApplyTradeModeUI() {
     badge.textContent = mode === 'PROPFIRM' ? 'PROPFIRM RULES ON' : 'NORMAL · NO PROP CAPS';
     badge.style.color = mode === 'PROPFIRM' ? '#34d399' : '#fbbf24';
   }
-
-  try {
-    const isProp = String(propFirmState.tradeMode || 'PROPFIRM') === 'PROPFIRM';
-    const bn = document.getElementById('propModeNormalBtn');
-    const bp = document.getElementById('propModePropBtn');
-    const hint = document.getElementById('propModeHint');
-    if (bn) {
-      bn.style.borderColor = isProp ? '#2a3142' : '#3b82f6';
-      bn.style.background = isProp ? '#151822' : 'rgba(59,130,246,0.18)';
-      bn.style.color = isProp ? '#e2e8f0' : '#93c5fd';
-    }
-    if (bp) {
-      bp.style.borderColor = isProp ? '#10b981' : '#2a3142';
-      bp.style.background = isProp ? 'rgba(16,185,129,0.15)' : '#151822';
-      bp.style.color = isProp ? '#34d399' : '#e2e8f0';
-    }
-    if (hint) {
-      hint.textContent = isProp
-        ? 'PROPFIRM: 15m / 1H / 4H / 1D · max 1 open · risk caps'
-        : 'NORMAL: all TFs · scalper OK · no prop day caps';
-    }
-  } catch (eBtn) {}
 }
 
 function propFirmToggleTradeMode() {
@@ -23825,23 +23485,6 @@ async function mt5SendOpen(trade) {
     }
   } catch (eCap) {}
   if(!algoState || !algoState.armed){trade.mt5Status='PAPER_ONLY';trade.mt5Note='GP ALGO is not armed; signal retained locally, not sent.';return {ok:false,paper:true,error:'GP ALGO disarmed'};}
-  // PROPFIRM live: hard max 1 open (broker or local) before any MT5 OPEN
-  try {
-    if (typeof propFirmIsPropMode === 'function' && propFirmIsPropMode()) {
-      const pf = (typeof propFirmBlocksNewTrade === 'function') ? propFirmBlocksNewTrade(trade.tf) : { block: false };
-      if (pf && pf.block) {
-        trade.mt5Status = 'PAPER_ONLY';
-        trade.mt5Note = 'PROPFIRM blocked: ' + (pf.reason || 'max 1 / day room / TF');
-        try { algoUpdateStatus('<span class="warn">MT5 OPEN blocked — ' + trade.mt5Note + '</span>'); } catch (e0) {}
-        return { ok: false, paper: true, error: trade.mt5Note };
-      }
-      if (!algoModeAllowsTf || !algoModeAllowsTf(trade.tf)) {
-        trade.mt5Status = 'PAPER_ONLY';
-        trade.mt5Note = 'PROPFIRM TF not allowed (15m/1H/4H/1D only)';
-        return { ok: false, paper: true, error: trade.mt5Note };
-      }
-    }
-  } catch (ePfMt5) {}
   if(!MT5_BRIDGE.enabled){trade.mt5Status='PAPER_ONLY';trade.mt5Note='MT5 execution switch is OFF; signal retained locally, not sent.';return {ok:false,paper:true,error:'execution disabled'};}
   if(!MT5_BRIDGE.connected){
     const health=await mt5Post({action:'TEST',symbol:MT5_BRIDGE.symbol,source:'HTML_EXECUTION'});
@@ -24565,22 +24208,6 @@ async function algoLiveScanOneTf(tf, candlesPrefer) {
   };
 }
 
-
-/** Keep LIVE scanner cycling while ARMED (PROPFIRM + NORMAL). */
-function algoStartLiveLoop() {
-  try {
-    if (window.__algoLiveLoopTimer) clearInterval(window.__algoLiveLoopTimer);
-  } catch (e0) {}
-  window.__algoLiveLoopTimer = setInterval(function () {
-    try {
-      if (!algoState || !algoState.armed) return;
-      if (typeof algoOnLiveTick === 'function') algoOnLiveTick();
-    } catch (e1) {}
-  }, 2500);
-  try {
-    if (typeof algoOnLiveTick === 'function') algoOnLiveTick();
-  } catch (e2) {}
-}
 /** Force LIVE scan on the open chart TF right after a bar closes */
 function algoForceLiveScanActiveTf() {
   if (!algoState.armed) return;
