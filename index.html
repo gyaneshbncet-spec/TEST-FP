@@ -5332,7 +5332,7 @@ function getInstantCandleTimer() {
   return remaining;
 }
 
-const GP_BUILD_NO = 'BUILD #2026.12.15-14';
+const GP_BUILD_NO = 'BUILD #2026.12.15-15';
 const view = { zoom: 1.0, offsetX: 0, isDragging: false, dragStartX: 0, initialOffsetX: 0 };
 const chartStore = { gold: {}, dxy: {}, btc: {}, eth: {}, ustech: {} };
 const CHART_ASSET_META = {
@@ -10306,13 +10306,22 @@ function fpMergeCandles(existing, incoming, tfMin) {
     const bReal = !b._gapFill && (bv > 1 || bl > 0 || b._okxVol > 0 || b._okxReal);
     if (aReal && !bReal) return a;
     if (bReal && !aReal) return b;
+    // Always prefer authoritative OKX REST API bars over coarse/synthetic shells
+    if (!!a._fromOkxApi !== !!b._fromOkxApi) {
+      if (b._fromOkxApi) {
+        // Keep active live bar if it has already accumulated live WS tape ticks
+        if (a.isLive && b.isLive && al >= 3 && av > bv && a._fromTrades) return a;
+        return b;
+      }
+      if (b.isLive && a.isLive && bl >= 3 && bv > av && b._fromTrades) return b;
+      return a;
+    }
+    // Prefer multi-row Footprint clusters (>= 3 price rows) over collapsed 1-box blobs
+    const aMulti = al >= 3, bMulti = bl >= 3;
+    if (aMulti !== bMulti) return bMulti ? b : a;
     if (al !== bl) return al >= bl ? a : b;
     if (av !== bv) return av >= bv ? a : b;
-    // Prefer wider OHLC range (more complete bar)
-    const ar = Math.abs((a.high || 0) - (a.low || 0));
-    const br = Math.abs((b.high || 0) - (b.low || 0));
-    if (ar !== br) return ar >= br ? a : b;
-    return b; // newer wins on tie
+    return b; // newer wins on tie — never prefer wider fake coarse range
   }
   function add(list) {
     if (!list) return;
@@ -10365,16 +10374,34 @@ function rfSerializeStore(maxAgeMs) {
   rfStore.forEach(function (b, slot) {
     if (slot < cutoff) return;
     if (b._fpSeeded && !b._okxReal) return; // never persist synthetic chart-fill bars as OKX volume
+    const rank = rfGetTierRank(b);
     const lv = [];
     if (b.lv) {
-      b.lv.forEach(function (v, k) {
-        if (Array.isArray(v)) lv.push([k, v[0] || 0, v[1] || 0]);
-        else if (v && typeof v === 'object') lv.push([k, Number(v._b || v.bid || 0), Number(v._a || v.ask || 0)]);
-      });
+      if (rank >= 3) {
+        // Real tape: keep up to 40 price levels so exact cluster tape survives reload
+        let cnt = 0;
+        b.lv.forEach(function (v, k) {
+          if (cnt >= 40) return;
+          cnt++;
+          if (Array.isArray(v)) lv.push([k, +(Number(v[0]) || 0).toFixed(2), +(Number(v[1]) || 0).toFixed(2)]);
+          else if (v && typeof v === 'object') lv.push([k, +(Number(v._b || v.bid || 0)).toFixed(2), +(Number(v._a || v.ask || 0)).toFixed(2)]);
+        });
+      } else {
+        // Non-tape taker/candle seed: compact to 1 summary entry (Footprint expands [l, h] cleanly)
+        let sTot = 0, bTot = 0;
+        b.lv.forEach(function (v) {
+          if (Array.isArray(v)) { sTot += Number(v[0]) || 0; bTot += Number(v[1]) || 0; }
+          else if (v && typeof v === 'object') { sTot += Number(v._b || v.bid || 0); bTot += Number(v._a || v.ask || 0); }
+        });
+        if (sTot + bTot > 0) {
+          const kClose = Math.round((Number(b.c) || 2000) * RF_BASE);
+          lv.push([kClose, +sTot.toFixed(2), +bTot.toFixed(2)]);
+        }
+      }
     }
-    out.push([slot, b.o, b.h, b.l, b.c, lv, b._barVol || 0, b._okxReal ? 1 : 0, b._okxCandle1d ? 1 : 0, b._srcTier || '']);
+    out.push([slot, b.o, b.h, b.l, b.c, lv, b._barVol || 0, b._okxReal ? 1 : 0, b._okxCandle1d ? 1 : 0, b._srcTier || '', b._seedTf || 0]);
   });
-  return { v: 4, t: Date.now(), rows: out };
+  return { v: 5, t: Date.now(), rows: out };
 }
 
 function rfApplyRows(rows) {
@@ -10387,9 +10414,19 @@ function rfApplyRows(rows) {
     if (!r[7]) continue; // ignore non-OKX synthetic rows
     const inTier = String(r[9] || (r[8] ? 'candle' : 'tape'));
     const inRank = RF_TIER_RANK[inTier] != null ? RF_TIER_RANK[inTier] : (r[8] ? 1 : 3);
+    const inSeedTf = Number(r[10]) || (inTier === 'taker1h' ? 60 : (inTier === 'taker5m' ? 15 : 0));
+    const o = Number(r[1]) || 0;
+    const h = Number(r[2]) || o;
+    const l = Number(r[3]) || o;
+    const c = Number(r[4]) || o;
+    // Purge legacy un-tagged coarse 1H fake-wick buckets on load so 1m/15m spikes vanish immediately
+    if (inRank < 3 && !r[10] && (inTier === 'taker1h' || inTier === 'candle') && Math.abs(h - l) > 12) {
+      continue;
+    }
     const existing = rfStore.get(slot);
     const exRank = rfGetTierRank(existing);
     if (existing && exRank > inRank) continue;
+    if (existing && exRank === inRank && existing._seedTf > 0 && inSeedTf > existing._seedTf) continue;
     const lv = new Map();
     const arr = r[5] || [];
     for (let k = 0; k < arr.length; k++) {
@@ -10410,16 +10447,17 @@ function rfApplyRows(rows) {
         if (!lv.has(k) && Array.isArray(v)) lv.set(k, [v[0] || 0, v[1] || 0]);
       });
     }
-    const o = Number(r[1]) || (existing && existing.o) || 0;
-    const h = Number(r[2]) || (existing && existing.h) || o;
-    const l = Number(r[3]) || (existing && existing.l) || o;
-    const c = Number(r[4]) || (existing && existing.c) || o;
+    const ro = o || (existing && existing.o) || 0;
+    const rh = h || (existing && existing.h) || ro;
+    const rl = l || (existing && existing.l) || ro;
+    const rc = c || (existing && existing.c) || ro;
     rfStore.set(slot, {
-      o: o, h: h, l: l, c: c, lv: lv,
+      o: ro, h: rh, l: rl, c: rc, lv: lv,
       _barVol: Number(r[6]) || 0,
       _okxReal: true,
       _okxCandle1d: inRank < 3,
-      _srcTier: inTier
+      _srcTier: inTier,
+      _seedTf: inSeedTf
     });
     n++;
   }
@@ -10435,15 +10473,24 @@ function rfPersistStore() {
     }
     const payload = rfSerializeStore(RF_KEEP_SLOTS_MS);
     const str = JSON.stringify(payload);
-    // Prefer localStorage (survives tab close). Fallback sessionStorage.
+    // Prefer localStorage (survives tab close). Evict volatile HTTP cache first before shrinking history!
     try { localStorage.setItem(RF_LS_KEY, str); } catch (e1) {
       try {
-        // If quota, keep only last 6 hours
-        const slim = rfSerializeStore(6 * 3600000);
-        localStorage.setItem(RF_LS_KEY, JSON.stringify(slim));
-      } catch (e2) {}
+        try { localStorage.removeItem('gp_okx_http_v1'); } catch (eC) {}
+        localStorage.setItem(RF_LS_KEY, str);
+      } catch (e2) {
+        try {
+          const slim12 = rfSerializeStore(12 * 3600000);
+          localStorage.setItem(RF_LS_KEY, JSON.stringify(slim12));
+        } catch (e3) {
+          try {
+            const slim6 = rfSerializeStore(6 * 3600000);
+            localStorage.setItem(RF_LS_KEY, JSON.stringify(slim6));
+          } catch (e4) {}
+        }
+      }
     }
-    try { sessionStorage.setItem(RF_SS_KEY, str); } catch (e3) {}
+    try { sessionStorage.setItem(RF_SS_KEY, str); } catch (e5) {}
   } catch (e) {}
 }
 
@@ -10453,13 +10500,13 @@ function rfRestoreStore() {
     // Purge legacy v3 double-counted caches cleanly
     try { localStorage.removeItem('gp_rf_store_v3_ls'); } catch (eDel1) {}
     try { sessionStorage.removeItem('gp_rf_store_v3'); } catch (eDel2) {}
-    // 1) localStorage first (24h, v4 schema only)
+    // 1) localStorage first (24h, v4/v5 schema)
     let raw = null;
     try { raw = localStorage.getItem(RF_LS_KEY); } catch (e) {}
     if (!raw) { try { raw = sessionStorage.getItem(RF_SS_KEY); } catch (e) {} }
     if (!raw) return 0;
     const j = JSON.parse(raw);
-    if (!j || j.v !== 4 || !j.rows || !j.rows.length) return 0;
+    if (!j || (j.v !== 4 && j.v !== 5) || !j.rows || !j.rows.length) return 0;
     // Accept up to 30h old cache
     if (Date.now() - (j.t || 0) > 30 * 3600000) return 0;
     n = rfApplyRows(j.rows);
@@ -10517,7 +10564,7 @@ function fpCloneLevels(src) {
   });
   return m;
 }
-function fpFreezeBar(tf, slot, o, h, l, c, force, levels, pocPrice, _d, _v, _cvd) {
+function fpFreezeBar(tf, slot, o, h, l, c, force, levels, pocPrice, _d, _v, _cvd, fromOkxApi) {
   if (!(slot > 0) || !(o > 500)) return;
   const k = fpFreezeKey(tf, slot);
   const existing = fpFrozenOHLC.get(k);
@@ -10532,22 +10579,23 @@ function fpFreezeBar(tf, slot, o, h, l, c, force, levels, pocPrice, _d, _v, _cvd
     }
     return;
   }
+  // Authoritative OKX API OHLC replaces any stale coarse freeze immediately
+  const replaceOhlc = !!fromOkxApi && (!existing || !existing.fromOkxApi);
   // force=true: keep best volume — prefer incoming levels if they have more data (live close)
   let keepLevels = fpCloneLevels(levels);
   let keepPoc = pocPrice || 0;
   let keepD = _d || 0, keepV = _v || 0, keepCvd = _cvd || 0;
-  if (force && existing && existing.levels && existing.levels.size > 0) {
+  if (force && !replaceOhlc && existing && existing.levels && existing.levels.size > 0) {
     const oldV = Number(existing._v) || 0;
     const newV = Number(keepV) || 0;
-    if (!keepLevels || keepLevels.size === 0 || (oldV > newV && oldV > 0)) {
-      // Keep existing only if richer than incoming
-      if (!keepLevels || keepLevels.size === 0 || oldV > newV) {
-        keepLevels = fpCloneLevels(existing.levels);
-        keepPoc = existing.pocPrice || keepPoc;
-        keepD = existing._d || keepD;
-        keepV = existing._v || keepV;
-        keepCvd = existing._cvd || keepCvd;
-      }
+    const oldSize = existing.levels.size || 0;
+    const newSize = keepLevels ? keepLevels.size : 0;
+    if (!keepLevels || keepLevels.size === 0 || (oldSize >= 3 && newSize < 3) || (oldV > newV && oldV > 0 && oldSize >= 3)) {
+      keepLevels = fpCloneLevels(existing.levels);
+      keepPoc = existing.pocPrice || keepPoc;
+      keepD = existing._d || keepD;
+      keepV = existing._v || keepV;
+      keepCvd = existing._cvd || keepCvd;
     }
   }
   fpFrozenOHLC.set(k, {
@@ -10556,7 +10604,8 @@ function fpFreezeBar(tf, slot, o, h, l, c, force, levels, pocPrice, _d, _v, _cvd
     l: Math.min(+l, +o, +c),
     c: +c,
     fromReal: !!force || !!(existing && existing.fromReal),
-    fromLiveClose: !!(existing && existing.fromLiveClose) || (force && keepLevels && keepLevels.size > 0 && keepV > 0),
+    fromOkxApi: !!fromOkxApi || (!replaceOhlc && !!(existing && existing.fromOkxApi)),
+    fromLiveClose: (!fromOkxApi && !!(existing && existing.fromLiveClose)) || (force && keepLevels && keepLevels.size >= 3 && keepV > 0 && !!fromOkxApi),
     levels: keepLevels,
     pocPrice: keepPoc,
     _d: keepD,
@@ -10778,19 +10827,25 @@ function rfBuild(min) {
     const isLast = (t === nowSlot);
     const volBars = volBySlot.get(t) || [];
 
-    // OHLC strictly from OKX store bars (and freeze of previous OKX bars)
+    // OHLC strictly from authoritative freezes or resolution-compatible OKX store bars
+    // NEVER merge a coarse seed (e.g. _seedTf === 60 from 1H pressure) into a 1m/5m/15m candle's OHLC!
     let o = 0, h = 0, l = 0, c_ = 0;
     const frozen = !isLast ? fpGetFrozen(min, t) : null;
-    if (frozen && frozen.o > 500) {
+    if (frozen && frozen.o > 500 && (frozen.fromOkxApi || (frozen.levels && frozen.levels.size >= 3))) {
       o = +frozen.o; h = +frozen.h; l = +frozen.l; c_ = +frozen.c;
     }
 
-    // Merge OHLC from 1m OKX store bars in this TF slot
+    // Merge OHLC only from fine-resolution (seedTf <= min) or real WS tape bars
+    let hasFineOhlc = false;
     for (let vi = 0; vi < volBars.length; vi++) {
       const vb = volBars[vi];
       if (!vb) continue;
+      const vbSeedTf = Number(vb._seedTf) || (vb._srcTier === 'taker1h' ? 60 : (vb._srcTier === 'taker5m' ? 15 : 0));
+      const isFine = (rfGetTierRank(vb) >= 3) || !(vbSeedTf > min);
+      if (!isFine) continue;
       const bo = +vb.o, bh = +vb.h, bl = +vb.l, bc = +vb.c;
       if (bo > 500) {
+        hasFineOhlc = true;
         if (!(o > 500)) o = bo;
         if (!(h > 500) || bh > h) h = bh > 500 ? bh : Math.max(h || bo, bo, bc || bo);
         if (!(l > 500) || (bl > 500 && bl < l)) l = bl > 500 ? bl : Math.min(l || bo, bo, bc || bo);
@@ -10809,7 +10864,7 @@ function rfBuild(min) {
       }
     }
 
-    // No OHLC in store for this slot → bridge from previous out bar (no skip holes)
+    // No fine OHLC yet for this slot → bridge cleanly from previous close (avoid 1H $55 wicks)
     if (!(o > 500) || !(c_ > 500)) {
       if (out.length && out[out.length - 1].close > 500) {
         const px = out[out.length - 1].close;
@@ -10830,14 +10885,18 @@ function rfBuild(min) {
       _d: 0, _v: 0, _cvd: 0, isLive: isLast
     };
 
-    // Attach volume levels from OKX store
+    // Attach volume levels from OKX store when fine resolution matches
     for (let vi = 0; vi < volBars.length; vi++) {
       const vb = volBars[vi];
       if (!vb || !vb.lv) continue;
+      const vbSeedTf = Number(vb._seedTf) || (vb._srcTier === 'taker1h' ? 60 : (vb._srcTier === 'taker5m' ? 15 : 0));
+      const isFine = (rfGetTierRank(vb) >= 3) || !(vbSeedTf > min);
       vb.lv.forEach(function (v, key) {
         const r = _rfReadLv(v, key);
         if (!(r.pk > 500) || r.qty <= 0) return;
-        const k = rfKey(r.pk);
+        // Clamp any coarse seed price key into this bar's real [l, h] so Y-axis never blows out
+        const pxUse = (!isFine && (r.pk < l - 0.5 || r.pk > h + 0.5)) ? c_ : r.pk;
+        const k = rfKey(pxUse);
         const lvl = rfLevel(c.levels, k);
         lvl._b = (lvl._b || 0) + r.sell;
         lvl._a = (lvl._a || 0) + r.buy;
@@ -10852,8 +10911,40 @@ function rfBuild(min) {
     for (let vi = 0; vi < volBars.length; vi++) {
       const vb = volBars[vi];
       if (vb && vb._barVol > 0 && c._v < vb._barVol * 0.5) {
-        // levels may be distributed already; ensure total volume visible
         if (c._v <= 0) c._v = vb._barVol;
+      }
+    }
+
+    // Expand collapsed 1-2 row clusters across [l, h] for preview so bars never render as a single flat box
+    if (c._v > 0 && h > l + 0.05 && c.levels.size > 0 && c.levels.size <= 2) {
+      let totS = 0, totB = 0;
+      c.levels.forEach(function (lvl) { totS += (lvl._b || 0); totB += (lvl._a || 0); });
+      const totV = totS + totB;
+      if (totV > 0) {
+        c.levels.clear();
+        const span = Math.max(h - l, FP_TICK_SIZE || 0.2);
+        const steps = Math.max(5, Math.min(14, Math.round(span / Math.max(FP_TICK_SIZE || 0.2, span / 12)) + 1));
+        const bSh = totB / totV;
+        const bodyLo = Math.min(o, c_), bodyHi = Math.max(o, c_);
+        const pocCenter = c_ * 0.6 + ((bodyLo + bodyHi) / 2) * 0.4;
+        let wSum = 0;
+        const ws = [];
+        for (let si = 0; si < steps; si++) {
+          const px = l + span * (si / Math.max(1, steps - 1));
+          const inB = (px >= bodyLo && px <= bodyHi) ? 1.5 : 0.45;
+          const dn = (px - pocCenter) / Math.max(span * 0.35, 0.2);
+          const w = (0.15 + Math.exp(-(dn * dn))) * inB;
+          ws.push(w); wSum += w;
+        }
+        for (let si = 0; si < steps; si++) {
+          const px = l + span * (si / Math.max(1, steps - 1));
+          const part = totV * (ws[si] / wSum);
+          const k = rfKey(px);
+          const lvl = rfLevel(c.levels, k);
+          lvl._b = (lvl._b || 0) + part * (1 - bSh);
+          lvl._a = (lvl._a || 0) + part * bSh;
+          lvl.bid = rfR(lvl._b); lvl.ask = rfR(lvl._a);
+        }
       }
     }
 
@@ -10871,9 +10962,9 @@ function rfBuild(min) {
     });
     c.pocPrice = bestP || rfKey((o + c_) / 2);
 
-    if (!isLast && c.levels.size > 0) {
+    if (!isLast && hasFineOhlc && c.levels.size >= 3) {
       try {
-        fpFreezeBar(min, t, o, h, l, c_, true, c.levels, c.pocPrice, c._d, c._v, cvd);
+        fpFreezeBar(min, t, o, h, l, c_, false, c.levels, c.pocPrice, c._d, c._v, cvd, false);
       } catch (e) {}
     }
     out.push(c);
@@ -11104,7 +11195,9 @@ async function fpLoadOkxFootprint(tfMin, limit) {
         });
         let tv = 0;
         levels.forEach(function (lvl) { tv += (lvl._a + lvl._b); });
-        if (tv > vol * 0.15) fromTrades = true;
+        // Require >= 3 distinct Footprint price clusters (unless range is flat <= 0.05) so bars never collapse into 1 box
+        const needMulti = Math.abs(h - l) > 0.05;
+        if (tv > vol * 0.15 && (!needMulti || levels.size >= 3)) fromTrades = true;
         else levels = new Map();
       }
     } catch (e) {}
@@ -11160,16 +11253,22 @@ async function fpLoadOkxFootprint(tfMin, limit) {
       _v += (lvl._a + lvl._b);
       if (lvl._a + lvl._b > best) { best = lvl._a + lvl._b; poc = p; }
     });
-    // If still empty, use raw candle vol as single cell
+    // Expand across [l, h] if still empty on flat/small-volume candle (never 1 giant box when h > l)
     if (_v <= 0 && vol > 0) {
-      const mid = (typeof rfKey === 'function') ? rfKey((h + l) / 2) : +((h + l) / 2).toFixed(2);
-      levels.set(mid, {
-        _b: vol * (1 - buyShare), _a: vol * buyShare,
-        bid: vol * (1 - buyShare), ask: vol * buyShare
-      });
+      const dSpan = Math.max(h - l, FP_TICK_SIZE || 0.2);
+      const stepsS = Math.abs(h - l) > 0.05 ? Math.max(4, Math.min(10, Math.round(dSpan / (FP_TICK_SIZE || 0.2)) + 1)) : 1;
+      for (let ss = 0; ss < stepsS; ss++) {
+        const pxS = l + dSpan * (ss / Math.max(1, stepsS - 1));
+        const partS = vol / stepsS;
+        const kS = (typeof rfKey === 'function') ? rfKey(pxS) : +pxS.toFixed(2);
+        const curS = levels.get(kS) || { _b: 0, _a: 0, bid: 0, ask: 0 };
+        curS._b += partS * (1 - buyShare); curS._a += partS * buyShare;
+        curS.bid = curS._b; curS.ask = curS._a;
+        levels.set(kS, curS);
+      }
       _v = vol;
       _d = vol * (2 * buyShare - 1);
-      poc = mid;
+      poc = (typeof rfKey === 'function') ? rfKey((h + l) / 2) : +((h + l) / 2).toFixed(2);
     }
     // NEVER skip a valid OHLC bar — minimal cells near BODY only (not full wick)
     if (!levels.size) {
@@ -11208,6 +11307,7 @@ async function fpLoadOkxFootprint(tfMin, limit) {
       isLive: isLive,
       _okxVol: vol,
       _okxReal: true,
+      _fromOkxApi: true,
       _fromTrades: fromTrades,
       _fromTaker: hasRealTaker,
       _srcLabel: fromTrades ? 'TAPE' : (hasRealTaker ? 'TAKER' : 'OHLC')
@@ -11218,7 +11318,7 @@ async function fpLoadOkxFootprint(tfMin, limit) {
     // Freeze bar levels for instant TF redraw ONLY (DO NOT write multi-minute totals to rfStore.set(slot)!)
     if (!isLive) {
       try {
-        fpFreezeBar(tfMin, slot, o, h, l, c, true, levels, poc, _d, _v, cvd);
+        fpFreezeBar(tfMin, slot, o, h, l, c, true, levels, poc, _d, _v, cvd, true);
       } catch (e) {}
     }
   }
@@ -11309,13 +11409,13 @@ async function fpLoadOkxFootprint(tfMin, limit) {
     rfStatus('OKX LIVE', '#10b981',
       out.length + ' bars · last vol ' + (lastVol >= 1000 ? (Math.round(lastVol / 1000) + 'k') : lastVol));
   } catch (e) {}
-  // Drop any stale interbank-only freezes so OKX prices stay authoritative
+  // Drop any stale non-API / coarse freezes so OKX prices stay authoritative
   try {
     const prefix = tfMin + '_';
     for (const k of [...fpFrozenOHLC.keys()]) {
       if (!k.startsWith(prefix)) continue;
       const fr = fpFrozenOHLC.get(k);
-      if (fr && !fr.fromLiveClose && !(fr._v > 1)) fpFrozenOHLC.delete(k);
+      if (fr && ((!fr.fromOkxApi && !fr.fromLiveClose) || !(fr._v > 1))) fpFrozenOHLC.delete(k);
     }
   } catch (e) {}
   console.log('[FP] OKX footprint loaded', out.length, 'bars TF', tfMin + 'm');
@@ -12363,6 +12463,12 @@ function rfSeedMinuteRangeFromCandle(slot, tfMin, o, h, l, c, cVol, buyShare, ti
       protectedVol += bv;
       continue;
     }
+    const bSeedTf = Number(b && b._seedTf) || (b && b._srcTier === 'taker1h' ? 60 : (b && b._srcTier === 'taker5m' ? 15 : 0));
+    if (b && bRank === rank && bSeedTf > 0 && (tfMin || 1) > bSeedTf && bv > 0) {
+      // Protected finer-TF bucket (NEVER let coarse 1H/15m pressure backfill overwrite 1m/5m OHLC!)
+      protectedVol += bv;
+      continue;
+    }
     targetMins.push(t);
   }
   if (!targetMins.length) return 0;
@@ -12376,7 +12482,7 @@ function rfSeedMinuteRangeFromCandle(slot, tfMin, o, h, l, c, cVol, buyShare, ti
     const mSlot = targetMins[i];
     let b = rfStore.get(mSlot);
     if (!b) {
-      b = { o: o, h: h, l: l, c: c, lv: new Map(), _barVol: perMin, _okxReal: true, _okxCandle1d: rank < 3, _srcTier: tierName };
+      b = { o: o, h: h, l: l, c: c, lv: new Map(), _barVol: perMin, _okxReal: true, _okxCandle1d: rank < 3, _srcTier: tierName, _seedTf: tfMin || 1 };
       rfStore.set(mSlot, b);
     } else {
       if (b.lv) b.lv.clear();
@@ -12387,6 +12493,7 @@ function rfSeedMinuteRangeFromCandle(slot, tfMin, o, h, l, c, cVol, buyShare, ti
       b._okxReal = true;
       b._okxCandle1d = rank < 3;
       b._srcTier = tierName;
+      b._seedTf = tfMin || 1;
     }
     b.lv.set(key, [perMin * (1 - bs), perMin * bs]);
     wrote++;
@@ -17497,10 +17604,41 @@ function algoLoadTrades() {
 }
 
 function algoSaveTrades(list) {
+  function compactTrade(tr) {
+    if (!tr || typeof tr !== 'object') return tr;
+    const copy = Object.assign({}, tr);
+    delete copy.fp;
+    if (Array.isArray(copy._simLines)) {
+      // Keep only up to 2 lightweight matched trendlines (no heavy nested touches arrays)
+      copy._simLines = copy._simLines.slice(0, 2).map(function (ln) {
+        if (!ln || typeof ln !== 'object') return null;
+        return {
+          type: ln.type, x1: ln.x1, y1: ln.y1, x2: ln.x2, y2: ln.y2,
+          breakBar: ln.breakBar != null ? ln.breakBar : null
+        };
+      }).filter(Boolean);
+    }
+    return copy;
+  }
   try {
-    // Keep a much larger ledger so older trades are not silently dropped.
-    const slim = (list || []).slice(-1000);
-    localStorage.setItem(ALGO_LS_KEY, JSON.stringify(slim));
+    // Strip heavy _simLines/fp objects so 1,000+ trades stay <300KB and never blow Chrome's 5MB quota
+    const slim = (list || []).slice(-1000).map(compactTrade);
+    const json = JSON.stringify(slim);
+    try {
+      localStorage.setItem(ALGO_LS_KEY, json);
+    } catch (eQuota) {
+      // Evict disposable caches first before ever trimming trade history
+      try { localStorage.removeItem('gp_okx_http_v1'); } catch (e1) {}
+      try { localStorage.setItem(ALGO_LS_KEY, json); } catch (e2) {
+        // Still over quota (huge rfStore on same origin): compact rfStore to 12h then retry trades
+        try {
+          if (typeof rfSerializeStore === 'function' && typeof RF_LS_KEY === 'string') {
+            localStorage.setItem(RF_LS_KEY, JSON.stringify(rfSerializeStore(12 * 3600000)));
+          }
+        } catch (e3) {}
+        try { localStorage.setItem(ALGO_LS_KEY, json); } catch (e4) {}
+      }
+    }
   } catch (e) {}
 }
 
