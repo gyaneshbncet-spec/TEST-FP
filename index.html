@@ -4616,7 +4616,7 @@ canvas#tvCanvas {
           <!-- Rule book (hidden by default) -->
           <div class="algo-rules" id="algoRuleBook" style="display:none;margin-top:10px;margin-bottom:0">
             <b style="color:#e2e8f0">GP ALGO RULE BOOK — MAIN + CHILD SWING + TRENDLINE + HTF</b><br>
-            ○ <b>TWO MODES:</b> <b>NORMAL</b> = 1m/3m/5m Scalp (1:1.5 RR) + 15m/1H/4H/1D Hold (1:2 RR), max 4 open (1/TF). <b>PROPFIRM</b> = 15m+ only, max 1 open, auto-lot caps.<br>
+            ○ <b>TWO MODES:</b> <b>NORMAL</b> = 1m/3m/5m Scalp (1:1.5 RR) + 15m/1H/4H/1D Hold (1:2 RR), max 4 open (1/TF). <b>PROPFIRM</b> = 15m+ default (or 1m/3m/5m via Prop Settings option using NORMAL rules), max 1 open, auto-lot caps.<br>
             ○ <b>WHOLE (MAIN) SWING + CHILD SWING:</b><br>
             &nbsp;&nbsp;1. <b>Main Swing</b> tracks major external pivots (HH/HL or LH/LL), protected High/Low, and Whole Dealing Range (DISCOUNT ≤46%, PREMIUM ≥54%).<br>
             &nbsp;&nbsp;2. <b>Child Swing</b> tracks internal pivots (L=2) inside the Main Swing to catch pullbacks, retests, and bosUp/bosDown triggers.<br>
@@ -4626,7 +4626,7 @@ canvas#tvCanvas {
             &nbsp;&nbsp;· <b>BUY</b> = green ↑ Support TL (2–5 valid touches) + wick sweep + close back above (fail-to-break) + <b>Discount zone</b> + HH/HL.<br>
             &nbsp;&nbsp;· <b>SELL</b> = red ↓ Resistance TL (2–5 valid touches) + wick sweep + close back below (fail-to-break) + <b>Premium zone</b> + LH/LL.<br>
             ○ <b>HTF &amp; OKX 1D DELTA FILTER:</b> 15m+ follows 1D → 4H → 1H hierarchy; <b>1m/3m/5m NEW TRADES require OKX 1D Δ ≥ +1.50M (BUY ONLY) or ≤ −1.50M (SELL ONLY)</b> — below ±1.50M, no new 1m/3m/5m trade.<br>
-            ○ <b>LIVE SAFETY:</b> Interbank gold candles only for price/SL/TP · OKX XAU-USDT-SWAP for pressure · MSS failure locks only that TF until realigned.
+            ○ <b>LIVE SAFETY:</b> Interbank gold candles only for price/SL/TP · OKX XAU-USDT-SWAP for pressure · <b>PROPFIRM High-Impact Gold News Shield</b> blocks trading around CPI/NFP/FOMC/PCE (−20m..+15m) &amp; live <b>Fed Chair / Fed Governor / US President Economic Address</b> speeches (−15m..+45m).<br>
           </div>
         </div>
 
@@ -4743,12 +4743,20 @@ canvas#tvCanvas {
             </label>
           </div>
           <div id="propFirmRulesBox" style="font-size:11px;line-height:1.45;color:#cbd5e1;background:#0a101b;border:1px dashed #334155;border-radius:10px;padding:10px 12px;margin-bottom:10px"></div>
-          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px">
+          <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:8px">
             <button type="button" id="propOptimizeBtn" onclick="propFirmOptimizeSystem()" style="font-size:12px;font-weight:800;padding:9px 14px;border-radius:10px;border:none;cursor:pointer;background:linear-gradient(135deg,#059669,#2563eb);color:#fff;box-shadow:0 6px 18px rgba(37,99,235,.35)">OPTIMIZE SYSTEM FOR PROP FIRM</button>
             <label style="font-size:11px;color:#94a3b8;display:flex;align-items:center;gap:6px;cursor:pointer">
               <input type="checkbox" id="propOptimizeEnabled" onchange="propFirmOnChange()" checked style="accent-color:#34d399"> Enforce prop rules on live lots
             </label>
+            <label style="font-size:11px;color:#93c5fd;font-weight:700;display:flex;align-items:center;gap:6px;cursor:pointer" title="Allow 1m, 3m &amp; 5m in PROPFIRM using exact NORMAL scalp &amp; OKX 1D ±1.50M rules while keeping Prop Firm auto-lot, max-1 &amp; day-loss caps">
+              <input type="checkbox" id="propAllowScalp" onchange="propFirmOnChange()" style="accent-color:#38bdf8"> Allow 1m / 3m / 5m trades (NORMAL rules + Prop Risk)
+            </label>
+            <label style="font-size:11px;color:#fca5a5;font-weight:700;display:flex;align-items:center;gap:6px;cursor:pointer" title="Prohibit new PROPFIRM entries before/during/after Gold high-impact releases (CPI/NFP/FOMC) and live speeches (Fed Chair, Fed Governors, US President economic address)">
+              <input type="checkbox" id="propNewsVetoEnabled" onchange="propFirmOnChange()" checked style="accent-color:#ef4444"> Prohibit Gold High-Impact News &amp; Live Speeches
+            </label>
+            <button type="button" id="propManualSpeechBtn" onclick="propFirmToggleSpeechLock(30)" style="font-size:10px;font-weight:800;padding:5px 9px;border-radius:8px;border:1px solid rgba(248,113,113,0.45);background:rgba(127,29,29,0.28);color:#fecaca;cursor:pointer" title="Manual 30-min shield if Fed Chair / Fed Governor / US President just went live">🎙 +30M SPEECH LOCK</button>
           </div>
+          <div id="propNewsShieldStatus" style="font-size:10px;font-weight:700;color:#86efac;margin-bottom:4px">NEWS SHIELD: syncing calendar + Fed/White House speech feeds…</div>
           <div id="propOptimizeStatus" style="font-size:11px;color:#86efac;min-height:18px">Select firm + account → Optimize to lock risk rules into the engine.</div>
           <div id="propRiskPreview" style="margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:11px"></div>
         </div>
@@ -5260,7 +5268,7 @@ function getInstantCandleTimer() {
   return remaining;
 }
 
-const GP_BUILD_NO = 'BUILD #2026.12.15-02';
+const GP_BUILD_NO = 'BUILD #2026.12.15-04';
 const view = { zoom: 1.0, offsetX: 0, isDragging: false, dragStartX: 0, initialOffsetX: 0 };
 const chartStore = { gold: {}, dxy: {}, btc: {}, eth: {}, ustech: {} };
 const CHART_ASSET_META = {
@@ -9398,7 +9406,31 @@ function forceLiveSync() {
 }
 
 let redFolderEvents = [];
+let liveBreakingNewsEvents = [];
 let nextRedEvent = null;
+
+const GOLD_HIGH_SPEECH_RE = /\b(?:fed\s*chair|powell|fomc\s*(?:member|press|statement)|fed(?:eral\s*reserve)?\s*(?:gov(?:ernor)?|vice\s*chair|chair|president|speaks|speech|testif(?:y|ies|ying)|remarks)|treasury\s*sec(?:retary)?|bessent|yellen|u\.?s\.?\s*president|president\s*(?:trump|biden|speaks|speech|address|remarks)|white\s*house\b.*\b(?:econom|tariff|address|brief|trade|gold|fed)|oval\s*office|state\s*of\s*the\s*union|jackson\s*hole|humphrey[\s-]hawkins|press\s*conference)\b/i;
+const GOLD_HIGH_MACRO_RE = /\b(?:gold|xau|cpi|pce|fomc|fed|payroll|nonfarm|non[\s-]farm|nfp|jobless|unemployment|rate\s*decision|interest\s*rate|federal\s*funds|gdp|retail\s*sales|ism|pmi|ppi|jolts|adp|inflation|tariff|beige\s*book)\b/i;
+
+function getCombinedGoldNewsEvents() {
+  const out = [];
+  const seen = new Set();
+  const pushAll = (arr) => {
+    if (!Array.isArray(arr)) return;
+    for (let i = 0; i < arr.length; i++) {
+      const ev = arr[i];
+      if (!ev || !ev.timestamp) continue;
+      const k = Math.floor(Number(ev.timestamp) / 60000) + '|' + String(ev.title || '').slice(0, 36).toLowerCase();
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(ev);
+    }
+  };
+  pushAll(redFolderEvents);
+  pushAll(liveBreakingNewsEvents);
+  out.sort((a, b) => a.timestamp - b.timestamp);
+  return out;
+}
 
 function toISTParts(tsMs) {
   const d = new Date(tsMs + (5 * 60 + 30) * 60 * 1000);
@@ -9426,13 +9458,16 @@ function parseCalendarItems(items) {
     const ev = items[i];
     if (!ev || typeof ev !== 'object') continue;
     const cur = String(ev.currency || ev.country || ev.Currency || ev.countryCode || '').toUpperCase();
-    const isUSD = (cur === 'USD' || cur === 'US' || cur === 'UNITED STATES');
+    const isUSD = (cur === 'USD' || cur === 'US' || cur === 'UNITED STATES' || cur === 'ALL');
     const imp = String(ev.impact || ev.Impact || ev.importance || '').toLowerCase();
     const isRed = (imp === 'high' || imp === 'red' || imp === '3' || imp.includes('high'));
-    const title = String(ev.title || ev.name || ev.Name || ev.event || ev.Event || '');
+    const title = String(ev.title || ev.name || ev.Name || ev.event || ev.Event || '').trim();
     if (!title) continue;
-    const isGoldMoving = isUSD || /gold|cpi|pce|fomc|fed|payroll|nonfarm|jobless|rate|gdp|retail|ism|inflation/i.test(title);
-    if (!isRed || !isGoldMoving) continue;
+    const isSpeech = GOLD_HIGH_SPEECH_RE.test(title);
+    const isGoldMoving = isUSD || GOLD_HIGH_MACRO_RE.test(title) || isSpeech;
+    // ForexFactory often marks Fed Chair / Fed Governor / US President speeches as Medium/Low —
+    // promote all USD/US/macro speeches AND explicit High-Impact releases for Gold protection.
+    if (!((isRed && isGoldMoving) || (isSpeech && (isUSD || cur === '' || GOLD_HIGH_MACRO_RE.test(title))))) continue;
     let eventTime = NaN;
     const rawTime = ev.date || ev.Date || ev.time || ev.timestamp || ev.datetime;
     if (typeof rawTime === 'number') {
@@ -9447,8 +9482,13 @@ function parseCalendarItems(items) {
     seen.add(key);
     const ist = toISTParts(eventTime);
     list.push({
-      title: title, currency: isUSD ? 'USD' : cur, impact: 'High',
-      timestamp: eventTime, timeIST: ist.timeIST, dateIST: ist.dateIST,
+      title: title,
+      currency: (isUSD && cur === 'ALL') ? 'USD' : (isUSD ? 'USD' : (cur || 'USD')),
+      impact: 'High',
+      kind: isSpeech ? 'SPEECH' : 'RELEASE',
+      timestamp: eventTime,
+      timeIST: ist.timeIST,
+      dateIST: ist.dateIST,
       forecast: formatForecast(ev.forecast ?? ev.Forecast ?? ev.consensus),
       previous: formatForecast(ev.previous ?? ev.Previous ?? ev.prior)
     });
@@ -9526,27 +9566,113 @@ async function syncEconomicCalendarFeed() {
   } else if (!redFolderEvents || redFolderEvents.length === 0) {
     redFolderEvents = generateUpcomingGoldUSDCalendar();
   }
+  try { await syncLiveGoldHeadlines(corsProxies); } catch (eLiveH) {}
   sortAndPaintNews();
+}
+
+function parseLiveSpeechRss(xmlText, sourceTag) {
+  if (!xmlText || typeof xmlText !== 'string') return [];
+  const out = [];
+  const now = Date.now();
+  const itemRe = /<(?:item|entry)\b[^>]*>([\s\S]*?)<\/(?:item|entry)>/gi;
+  const decodeHtml = (s) => String(s || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/<[^>]+>/g, '').trim();
+  const activeVerbRe = /\b(?:speak(?:s|ing)?|speech|address(?:es|ing)?|remarks|testif(?:y|ies|ying)|press\s*conference|announc(?:e|es|ing)|statement|live|tariff|rate|fomc|inflation|economy|emergency|warning|hike|cut)\b/i;
+  const staleWrapRe = /\b(?:yesterday|last\s*week|last\s*month|recap|opinion|column|quiz|poll|podcast)\b/i;
+  let m;
+  while ((m = itemRe.exec(xmlText)) !== null) {
+    const block = m[1] || '';
+    const tm = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(block);
+    const dm = /<(?:pubDate|updated|published)\b[^>]*>([\s\S]*?)<\/(?:pubDate|updated|published)>/i.exec(block);
+    const title = decodeHtml(tm && tm[1]);
+    if (!title || staleWrapRe.test(title)) continue;
+    const isSpeech = GOLD_HIGH_SPEECH_RE.test(title) && activeVerbRe.test(title);
+    if (!isSpeech) continue;
+    const rawDate = decodeHtml(dm && dm[1]);
+    const ts = rawDate ? new Date(rawDate).getTime() : NaN;
+    if (!Number.isFinite(ts) || ts < 1e11) continue;
+    const ageMin = (now - ts) / 60000;
+    // Live / breaking speech headlines within [-15m .. +45m]
+    if (ageMin > 45 || ageMin < -15) continue;
+    const ist = toISTParts(ts);
+    out.push({
+      title: '[' + (sourceTag || 'LIVE SPEECH') + '] ' + title.slice(0, 72),
+      currency: 'USD',
+      impact: 'High',
+      kind: 'SPEECH',
+      source: 'LIVE_NEWS',
+      timestamp: ts,
+      timeIST: ist.timeIST,
+      dateIST: ist.dateIST,
+      forecast: '—',
+      previous: '—'
+    });
+  }
+  return out;
+}
+
+async function syncLiveGoldHeadlines(corsProxies) {
+  const proxies = Array.isArray(corsProxies) && corsProxies.length ? corsProxies : [
+    (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
+    (u) => `https://corsproxy.io/?${encodeURIComponent(u)}`
+  ];
+  const feeds = [
+    { tag: 'FED LIVE', url: 'https://www.federalreserve.gov/feeds/speeches_and_testimony.xml' },
+    { tag: 'FOMC PRESS', url: 'https://www.federalreserve.gov/feeds/press_monetary.xml' },
+    { tag: 'US SPEECH', url: 'https://news.google.com/rss/search?q=(%22Fed+Chair%22+OR+%22Federal+Reserve+Governor%22+OR+%22US+President%22+OR+%22White+House%22)+(speaking+OR+speech+OR+address+OR+tariffs+OR+economy+OR+FOMC)+when:1d&hl=en-US&gl=US&ceid=US:en' }
+  ];
+  const found = [];
+  await Promise.all(feeds.map(async (f) => {
+    for (const proxy of proxies) {
+      try {
+        const res = await fetchWithTimeout(proxy(f.url), 4000);
+        if (res && res.ok) {
+          const txt = await res.text();
+          if (txt && (txt.includes('<item') || txt.includes('<entry'))) {
+            const parsed = parseLiveSpeechRss(txt, f.tag);
+            if (parsed.length) found.push(...parsed);
+            break;
+          }
+        }
+      } catch (e) {}
+    }
+  }));
+  // Keep recent breaking speech items (prune > 50m old)
+  const now = Date.now();
+  const freshPrev = (liveBreakingNewsEvents || []).filter((e) => e && (now - Number(e.timestamp || 0)) <= 50 * 60000);
+  const merged = [];
+  const seen = new Set();
+  [...found, ...freshPrev].forEach((ev) => {
+    const k = Math.floor(Number(ev.timestamp || 0) / 60000) + '|' + String(ev.title || '').slice(0, 40);
+    if (!seen.has(k)) { seen.add(k); merged.push(ev); }
+  });
+  liveBreakingNewsEvents = merged.sort((a, b) => a.timestamp - b.timestamp);
 }
 
 function sortAndPaintNews() {
   const now = Date.now();
-  const upcoming = redFolderEvents
-    .filter(e => e.timestamp > (now - 300000))
+  const combined = getCombinedGoldNewsEvents();
+  const upcoming = combined
+    .filter(e => {
+      const postWin = (e.kind === 'SPEECH') ? 45 * 60000 : 15 * 60000;
+      return e.timestamp > (now - postWin);
+    })
     .sort((a, b) => a.timestamp - b.timestamp);
-  nextRedEvent = upcoming.length > 0 ? upcoming[0] : (redFolderEvents.length > 0 ? redFolderEvents[0] : null);
+  nextRedEvent = upcoming.length > 0 ? upcoming[0] : (combined.length > 0 ? combined[0] : null);
   const container = document.getElementById("newsDrawerItems");
   if (container) {
     container.innerHTML = "";
-    const displayList = upcoming.length > 0 ? upcoming : redFolderEvents;
-    displayList.slice(0, 10).forEach(ev => {
+    const displayList = upcoming.length > 0 ? upcoming : combined;
+    displayList.slice(0, 12).forEach(ev => {
       const row = document.createElement("div");
       row.className = "news-item-row";
       const fc = (ev.forecast && ev.forecast !== '—') ? ` · F: ${ev.forecast}` : '';
       const pv = (ev.previous && ev.previous !== '—') ? ` · P: ${ev.previous}` : '';
+      const spBadge = (ev.kind === 'SPEECH') ? '🎙 ' : '';
       row.innerHTML = `
         <div>
-          <div class="news-item-name">${ev.currency} • ${ev.title}</div>
+          <div class="news-item-name">${spBadge}${ev.currency} • ${ev.title}</div>
           <div style="font-size:10px; color:#787b86;">${ev.dateIST}${fc}${pv}</div>
         </div>
         <div class="news-item-time">${ev.timeIST} IST</div>
@@ -9555,6 +9681,7 @@ function sortAndPaintNews() {
     });
   }
   tickNewsCountdown();
+  try { if (typeof propFirmSyncNewsShieldUI === 'function') propFirmSyncNewsShieldUI(); } catch (eNs) {}
 }
 
 function tickNewsCountdown() {
@@ -14477,26 +14604,29 @@ function avComputeSenses() {
   let newsState = 'CLEAR'; // CLEAR | CAUTION | VETO
   try {
     const now = Date.now();
-    const src = (typeof redFolderEvents !== 'undefined' && Array.isArray(redFolderEvents))
-      ? redFolderEvents : [];
+    const src = (typeof getCombinedGoldNewsEvents === 'function')
+      ? getCombinedGoldNewsEvents()
+      : ((typeof redFolderEvents !== 'undefined' && Array.isArray(redFolderEvents)) ? redFolderEvents : []);
     const ranked = src
       .filter(function (ev) { return ev && ev.timestamp; })
       .map(function (ev) {
         const mins = (ev.timestamp - now) / 60000;
+        const isSpeech = ev.kind === 'SPEECH' || (typeof GOLD_HIGH_SPEECH_RE !== 'undefined' && GOLD_HIGH_SPEECH_RE.test(String(ev.title || '')));
         let riskPct = 0;
         const abs = Math.abs(mins);
-        if (abs <= 5) riskPct = 100;
-        else if (abs <= 15) riskPct = Math.round(85 - (abs - 5) * 2.5);
-        else if (abs <= 30) riskPct = Math.round(60 - (abs - 15) * 1.5);
-        else if (abs <= 60) riskPct = Math.round(35 - (abs - 30) * 0.5);
-        else if (abs <= 120) riskPct = Math.round(18 - (abs - 60) * 0.1);
+        if (abs <= 10 || (isSpeech && mins <= 15 && mins >= -45)) riskPct = 100;
+        else if (abs <= 20) riskPct = Math.round(92 - (abs - 10) * 1.5);
+        else if (abs <= 35) riskPct = Math.round(72 - (abs - 20) * 1.5);
+        else if (abs <= 60) riskPct = Math.round(45 - (abs - 35) * 0.5);
+        else if (abs <= 120) riskPct = Math.round(20 - (abs - 60) * 0.1);
         else riskPct = Math.max(0, Math.round(10 - abs / 60));
         riskPct = Math.max(0, Math.min(100, riskPct));
-        const canVeto = (mins <= 5 && mins >= -5);
-        const caution = (mins > 5 && mins <= 60) || (mins < -5 && mins >= -20);
+        const canVeto = isSpeech ? (mins <= 15 && mins >= -45) : (mins <= 15 && mins >= -15);
+        const caution = isSpeech ? (mins > 15 && mins <= 60) : ((mins > 15 && mins <= 60) || (mins < -15 && mins >= -30));
         return {
-          title: String(ev.title || 'event').slice(0, 42),
+          title: String(ev.title || 'event').slice(0, 48),
           currency: ev.currency || 'USD',
+          kind: isSpeech ? 'SPEECH' : 'RELEASE',
           mins: mins,
           riskPct: riskPct,
           canVeto: canVeto,
@@ -14504,10 +14634,23 @@ function avComputeSenses() {
           timeIST: ev.timeIST || ''
         };
       })
-      .filter(function (x) { return x.mins > -30; })
+      .filter(function (x) { return x.mins > (x.kind === 'SPEECH' ? -50 : -30); })
       .sort(function (a, b) { return a.mins - b.mins; });
+    const manualUntil = (typeof propFirmState !== 'undefined' && propFirmState) ? (Number(propFirmState.manualNewsUntil) || 0) : 0;
+    if (manualUntil > now) {
+      ranked.unshift({
+        title: 'Live Speech/News Lock',
+        currency: 'USD',
+        kind: 'SPEECH',
+        mins: 0,
+        riskPct: 100,
+        canVeto: true,
+        caution: false,
+        timeIST: 'NOW'
+      });
+    }
 
-    const upcoming = ranked.filter(function (x) { return x.mins >= -5; }).slice(0, 3);
+    const upcoming = ranked.filter(function (x) { return x.mins >= (x.kind === 'SPEECH' ? -45 : -15); }).slice(0, 3);
     newsItems3 = upcoming.length ? upcoming : ranked.slice(0, 3);
     newsCanVeto = newsItems3.some(function (x) { return x.canVeto; });
     const anyCaution = newsItems3.some(function (x) { return x.caution || x.canVeto; });
@@ -18529,7 +18672,8 @@ function algoStructureGate(side, data, i, tf, mode) {
   const isBacktest = String(mode || '') === 'BACKTEST';
 
   const tfKey = String(tf || '').toLowerCase();
-  const isNormalMode = (typeof algoTradeModeName === 'function' ? algoTradeModeName() : 'NORMAL') === 'NORMAL';
+  const isNormalMode = ((typeof algoTradeModeName === 'function' ? algoTradeModeName() : 'NORMAL') === 'NORMAL') ||
+    (typeof propFirmAllowScalp === 'function' && propFirmAllowScalp());
   // OKX 1D delta (±1.5M) directional authority for 1m/3m/5m
   let okx1d = { dir: 'NEUTRAL', active: false };
   try {
@@ -18556,6 +18700,13 @@ function algoStructureGate(side, data, i, tf, mode) {
     }
   }
 
+  if (!isBacktest && (typeof propFirmIsPropMode === 'function' && propFirmIsPropMode()) &&
+      typeof propFirmGoldNewsBlock === 'function') {
+    const _pn = propFirmGoldNewsBlock();
+    if (_pn && _pn.block) {
+      return { ok: false, struct: struct, reason: _pn.reason, daily: daily || 'NEUTRAL', newsBlocked: true };
+    }
+  }
   // Chronological 1D bias for BACKTEST (causal, zero lookahead)
   var dailyGate = daily;
   if (isBacktest) {
@@ -19415,7 +19566,7 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
       if (_p80 < 0.20 && !(isHoldTf && _ll3)) sellDirOk = false;
       if (_p80 > 0.80 && !(isHoldTf && _hh3)) buyDirOk = false;
     }
-    if (isNormalMicroScalp || isScalpBar) {
+    if (isScalpBar) {
       const _cDirS = (tfStruct && tfStruct.childDir) ? String(tfStruct.childDir).toUpperCase() : 'SIDEWAYS';
       if (tfStruct && tfStruct.lh && !tfStruct.hh && !structAlignedBuy && _cDirS !== 'BUY' && !(_emaT.up && _emaT.slope > 0)) buyDirOk = false;
       if (tfStruct && tfStruct.hl && !tfStruct.ll && !structAlignedSell && _cDirS !== 'SELL' && !(_emaT.down && _emaT.slope < 0)) sellDirOk = false;
@@ -19733,10 +19884,11 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
       const isBtPush = String(mode || '').toUpperCase() === 'BACKTEST';
       const tfKey = String(tf || '').toLowerCase();
       if (typeof propFirmIsPropMode === 'function' && propFirmIsPropMode()) {
-        if (tfKey === '1m' || tfKey === '3m' || tfKey === '5m') {
+        if ((tfKey === '1m' || tfKey === '3m' || tfKey === '5m') &&
+            !(typeof propFirmAllowScalp === 'function' && propFirmAllowScalp())) {
           try {
             algoUpdateStatus('<span class="warn">PROPFIRM block ' + String(tf || '').toUpperCase() +
-              ' — allows 15m / 1H / 4H / 1D only</span>');
+              ' — allows 15m / 1H / 4H / 1D only (enable Allow 1m/3m/5m in Settings)</span>');
           } catch (e0tf) {}
           return;
         }
@@ -20142,9 +20294,10 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
   const isMicroScalpTf = (_tfB === '1m' || _tfB === '3m' || _tfB === '5m');
   // NORMAL mode: hold TFs accept standard rejection; PROPFIRM keeps full rejection
   const _modeRej = (typeof algoTradeModeName === 'function') ? algoTradeModeName() : 'NORMAL';
-  // NORMAL 1m/3m/5m ONLY — special scalp rules (PROPFIRM + hold TFs keep prior behaviour)
-  const isNormalMicroScalp = !!(isMicroScalpTf && _modeRej === 'NORMAL');
+  const _allowPropScalp = (typeof propFirmAllowScalp === 'function' && propFirmAllowScalp());
+  const isNormalMicroScalp = !!(isMicroScalpTf && (_modeRej === 'NORMAL' || _allowPropScalp));
   const _isPropMode = (_modeRej === 'PROPFIRM') || ((typeof propFirmIsPropMode === 'function') && propFirmIsPropMode());
+  const _bypassPropParity = _isPropMode && _allowPropScalp;
   // NORMAL scalp: market must be trending; sideways blocks both sides
   if (isNormalMicroScalp && sidewaysMarket && !structAlignedBuy) buyDirOk = false;
   if (isNormalMicroScalp && sidewaysMarket && !structAlignedSell) sellDirOk = false;
@@ -20246,7 +20399,7 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
           if (rsn.indexOf('CHoCH') >= 0 || rsn.indexOf('sweep') >= 0 || rsn.indexOf('discount') >= 0) {
             smcBuy = { ok: true, reason: 'scalp structure + green↑ TL + rejection (soft SMC)' };
           }
-        } else if (!_isPropMode && !smcBuy.ok && !isMicroScalpTf && isScalpBar && structAlignedBuy) {
+        } else if ((!_isPropMode || _bypassPropParity) && !smcBuy.ok && !isMicroScalpTf && isScalpBar && structAlignedBuy) {
           const rsn = String(smcBuy.reason || '');
           if (rsn.indexOf('CHoCH') >= 0 || rsn.indexOf('sweep') >= 0 || rsn.indexOf('discount') >= 0) {
             smcBuy = { ok: true, reason: 'scalp structure + green↑ TL (soft SMC)' };
@@ -20474,7 +20627,7 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
         } else {
           if (!isHoldBar && !smcSell.ok && String(smcSell.reason || '').indexOf('premium') < 0 && (fallingMarket || structBrokenBuy || structAlignedSell)) {
             smcSell = { ok: true, reason: 'structure broken/falling + red↓ TL' };
-          } else if (!_isPropMode && !smcSell.ok && isScalpBar && (structAlignedSell || fallingMarket)) {
+          } else if ((!_isPropMode || _bypassPropParity) && !smcSell.ok && isScalpBar && (structAlignedSell || fallingMarket)) {
             const rsn = String(smcSell.reason || '');
             if (rsn.indexOf('CHoCH') >= 0 || rsn.indexOf('sweep') >= 0 || rsn.indexOf('premium') >= 0) {
               smcSell = { ok: true, reason: 'scalp structure + red↓ TL (soft SMC)' };
@@ -21148,10 +21301,14 @@ function algoMergeNewTrades(candidates) {
     try {
       if (typeof algoModeAllowsTf === 'function' && !algoModeAllowsTf(t.tf)) return;
     } catch (eModeM) {}
-    // PROPFIRM BACKTEST: same risk rules as live — max 1 OPEN at a time (chronological span overlap)
+    // PROPFIRM BACKTEST:
+    // - Default (15m+ only): max 1 OPEN across all TFs chronologically.
+    // - When Allow 1m/3m/5m is ON: each TF evaluates its own 1-at-a-time chronological signals
+    //   so per-TF trades match NORMAL mode 1:1 with PROPFIRM lot sizing (live stays strict max 1 total).
     try {
       const isBtProp = String(t.source || '').toUpperCase() === 'BACKTEST';
-      if (isBtProp && typeof propFirmIsPropMode === 'function' && propFirmIsPropMode()) {
+      const _propAllowScBt = (typeof propFirmAllowScalp === 'function' && propFirmAllowScalp());
+      if (isBtProp && !_propAllowScBt && typeof propFirmIsPropMode === 'function' && propFirmIsPropMode()) {
         const tTs = Number(t.ts) || 0;
         const tClosed = (t.outcome === 'TP' || t.outcome === 'SL' || t.outcome === 'MANUAL' ||
           t.status === 'TP' || t.status === 'SL' || t.status === 'MANUAL_CLOSE');
@@ -21460,7 +21617,9 @@ function algoRenderLog(filter) {
 
   if (!filtered.length) {
     const emptyHint = (modeNow === 'PROPFIRM')
-      ? 'No live signals for PROPFIRM yet. Allowed TFs: 15m / 1H / 4H / 1D · max 1 open · ARM GP ALGO to scan.'
+      ? ((typeof propFirmAllowScalp === 'function' && propFirmAllowScalp())
+        ? 'No live signals for PROPFIRM yet. Allowed TFs: 1m–1D (NORMAL rules + Prop Risk) · max 1 open · ARM GP ALGO to scan.'
+        : 'No live signals for PROPFIRM yet. Allowed TFs: 15m / 1H / 4H / 1D · max 1 open · ARM GP ALGO to scan.')
       : 'No live signals for NORMAL yet. Allowed TFs: 1m–1D (Scalper ON) · max 4 open · ARM GP ALGO to scan.';
     box.innerHTML = statsHtml + filterHtml +
       '<div class="algo-empty">' +
@@ -21816,8 +21975,9 @@ function closeAlgoTrader() {
 
 function algoSetTf(tf, sec, btn) {
   const modeNow = (typeof algoTradeModeName === 'function') ? algoTradeModeName() : 'NORMAL';
-  if (modeNow === 'PROPFIRM' && (tf === '1m' || tf === '3m' || tf === '5m')) {
-    algoUpdateStatus('<span class="warn">PROPFIRM mode allows 15m / 1H / 4H / 1D only · switch to NORMAL for ' + tf + '</span>');
+  const allowPropScalp = (typeof propFirmAllowScalp === 'function' && propFirmAllowScalp());
+  if (modeNow === 'PROPFIRM' && !allowPropScalp && (tf === '1m' || tf === '3m' || tf === '5m')) {
+    algoUpdateStatus('<span class="warn">PROPFIRM allows 15m–1D only · enable "Allow 1m / 3m / 5m" in Settings or switch to NORMAL</span>');
     return;
   }
   if (!algoIsAllowedTf(tf)) {
@@ -22247,13 +22407,16 @@ function algoRenderDecisionAudit(candles, tf, lines, demand, supply, actualFound
     const zoneLabel=lineHit?'Validated trendline retest':(obHit?'Order-block retest':(lineReason+'; '+obReason));
     const smc=algoSMCStructureConfirm(candles,i,side,atr,demand,supply,tf);
     const sg = algoStructureGate(side, candles, i, tf, 'LIVE');
+    const propNewsAudit = (typeof propFirmIsPropMode === 'function' && propFirmIsPropMode() && typeof propFirmGoldNewsBlock === 'function')
+      ? propFirmGoldNewsBlock() : { block: false };
     const dirOk=bias.ok || (isMicroAudit && sg.ok);
     const okx1dSideOk = !isMicroAudit || !!(okx1dAudit && okx1dAudit.active && okx1dAudit.dir === side);
-    // Mirror algoScanBar's live entry gate order exactly: 1D / OKX 1D direction,
+    // Mirror algoScanBar's live entry gate order exactly: PROPFIRM news shield, 1D / OKX 1D direction,
     // TF structure, rejection, confluence, valid support/resistance zone, then SMC.
-    const finalOk=dirOk&&okx1dSideOk&&sg.ok&&rejection&&conf.ok&&!!zone&&smc.ok;
+    const finalOk=!propNewsAudit.block&&dirOk&&okx1dSideOk&&sg.ok&&rejection&&conf.ok&&!!zone&&smc.ok;
     let engineReason='All live entry gates passed';
-    if(!okx1dSideOk) engineReason=okx1dAudit.label;
+    if(propNewsAudit.block) engineReason=propNewsAudit.reason;
+    else if(!okx1dSideOk) engineReason=okx1dAudit.label;
     else if(!dirOk) engineReason='1D directional gate: '+bias.detail;
     else if(!sg.ok) engineReason='TF structure gate: '+sg.reason;
     else if(!rejection) engineReason='Rejection gate: current '+side+' candle does not meet wick/body threshold';
@@ -22480,7 +22643,8 @@ async function algoAutoBacktestAllTfs(force) {
   // PROPFIRM: 15m / 1H / 4H / 1D only.
   const modeName = (typeof algoTradeModeName === 'function') ? algoTradeModeName() : 'NORMAL';
   try {
-    if (modeName === 'NORMAL' && force && (!algoState.scalperMode || algoState.scalperMode === 'OFF')) {
+    const _allowPropScBt = (typeof propFirmAllowScalp === 'function' && propFirmAllowScalp());
+    if ((modeName === 'NORMAL' || _allowPropScBt) && force && (!algoState.scalperMode || algoState.scalperMode === 'OFF')) {
       try { algoSetScalperMode('BOTH'); } catch (eEn) { algoState.scalperMode = 'BOTH'; }
     }
   } catch (eSc) {}
@@ -22755,7 +22919,10 @@ let propFirmState = {
   liveDataError: '',
   liveDayKey: '', // YYYY-MM-DD local — resets closed PnL when date changes
   liveDayResetAt: 0,
-  htfPrefer: true // PROPFIRM: allow 15m/1H/4H/1D only (block 1m/3m/5m)
+  allowScalp: false, // Settings option: allow 1m/3m/5m in PROPFIRM with NORMAL trade rules + Prop Risk
+  newsVetoEnabled: true, // Prohibit Gold high-impact news & Fed/US President speeches in PROPFIRM
+  manualNewsUntil: 0, // Epoch ms for manual +30m live speech shield
+  htfPrefer: true // mirrored: !allowScalp
 };
 
 /** Instant closed deals detected from STATUS (TP/SL) before HISTORY catches up.
@@ -22925,6 +23092,15 @@ function propFirmLoad() {
       if (s.scalpRiskPct > 0) propFirmState.scalpRiskPct = Number(s.scalpRiskPct);
       if (s.maxOpenRiskPctDay > 0) propFirmState.maxOpenRiskPctDay = Number(s.maxOpenRiskPctDay);
       if (s.tradeMode === 'NORMAL' || s.tradeMode === 'PROPFIRM') propFirmState.tradeMode = s.tradeMode;
+      if (typeof s.newsVetoEnabled === 'boolean') propFirmState.newsVetoEnabled = s.newsVetoEnabled;
+      if (s.manualNewsUntil > Date.now()) propFirmState.manualNewsUntil = Number(s.manualNewsUntil);
+      if (typeof s.allowScalp === 'boolean') {
+        propFirmState.allowScalp = s.allowScalp;
+        propFirmState.htfPrefer = !s.allowScalp;
+      } else if (typeof s.htfPrefer === 'boolean') {
+        propFirmState.allowScalp = !s.htfPrefer;
+        propFirmState.htfPrefer = s.htfPrefer;
+      }
     }
   } catch (e) {}
   // PROPFIRM boot: always enforce rule book (lots / day room / TF / max-1)
@@ -22948,13 +23124,18 @@ function propFirmSyncUI() {
     const d = document.getElementById('propDayLossPct');
     const f = document.getElementById('propFirmSelect');
     const en = document.getElementById('propOptimizeEnabled');
+    const sc = document.getElementById('propAllowScalp');
+    const nv = document.getElementById('propNewsVetoEnabled');
     if (a) a.value = String(propFirmState.accountSize);
     if (m) m.value = String(propFirmState.maxLossPct);
     if (d) d.value = String(propFirmState.dayLossPct);
     if (f) f.value = propFirmState.firm;
     if (en) en.checked = !!propFirmState.optimizeEnabled;
+    if (sc) sc.checked = !!propFirmState.allowScalp;
+    if (nv) nv.checked = (propFirmState.newsVetoEnabled !== false);
     propFirmPaintRules();
     propFirmPaintPreview();
+    if (typeof propFirmSyncNewsShieldUI === 'function') propFirmSyncNewsShieldUI();
   } catch (e) {}
 }
 
@@ -22964,16 +23145,46 @@ function propFirmOnChange() {
     const m = document.getElementById('propMaxLossPct');
     const d = document.getElementById('propDayLossPct');
     const en = document.getElementById('propOptimizeEnabled');
+    const sc = document.getElementById('propAllowScalp');
+    const nv = document.getElementById('propNewsVetoEnabled');
+    const prevAllowScalp = !!propFirmState.allowScalp;
     if (a) propFirmState.accountSize = Number(a.value) || 30000;
     if (m) propFirmState.maxLossPct = Number(m.value) || 5;
     if (d) propFirmState.dayLossPct = Number(d.value) || 5;
     if (en) propFirmState.optimizeEnabled = !!en.checked;
+    if (nv) propFirmState.newsVetoEnabled = !!nv.checked;
+    if (sc) {
+      propFirmState.allowScalp = !!sc.checked;
+      propFirmState.htfPrefer = !propFirmState.allowScalp;
+    }
+    if (propFirmState.allowScalp) {
+      try {
+        if (typeof algoState !== 'undefined' && (!algoState.scalperMode || algoState.scalperMode === 'OFF')) {
+          if (typeof algoSetScalperMode === 'function') algoSetScalperMode('BOTH');
+          else algoState.scalperMode = 'BOTH';
+        }
+      } catch (eScOn) {}
+    } else if (propFirmIsPropMode()) {
+      try {
+        if (typeof algoState !== 'undefined' && (algoState.tf === '1m' || algoState.tf === '3m' || algoState.tf === '5m')) {
+          algoState.tf = '15m';
+          algoState.sec = 900;
+          if (typeof algoPersistState === 'function') algoPersistState();
+        }
+      } catch (eTfOff) {}
+    }
     propFirmState.maxOpenRiskPctDay = propFirmState.dayLossPct;
     propFirmSave();
     propFirmPaintPreview();
+    if (typeof propFirmSyncNewsShieldUI === 'function') propFirmSyncNewsShieldUI();
+    if (prevAllowScalp !== !!propFirmState.allowScalp) {
+      try { propFirmApplyTradeModeUI(); } catch (eTmUi) {}
+      try { if (typeof goldExecDomRefresh === 'function') goldExecDomRefresh(true); } catch (eGd) {}
+      try { if (typeof algoRenderLog === 'function' && algoState && algoState.histOpen) algoRenderLog(algoState.histFilter || 'ALL'); } catch (eLg) {}
+    }
     const st = document.getElementById('propOptimizeStatus');
     if (st) st.textContent = propFirmState.optimized
-      ? ('Rules updated · account $' + propFirmState.accountSize.toLocaleString() + ' · max ' + propFirmState.maxLossPct + '% · day ' + propFirmState.dayLossPct + '% · enforce ' + (propFirmState.optimizeEnabled ? 'ON' : 'OFF'))
+      ? ('Rules updated · account $' + propFirmState.accountSize.toLocaleString() + ' · max ' + propFirmState.maxLossPct + '% · day ' + propFirmState.dayLossPct + '% · enforce ' + (propFirmState.optimizeEnabled ? 'ON' : 'OFF') + ' · 1m/3m/5m ' + (propFirmState.allowScalp ? 'ON (NORMAL rules + Prop Risk)' : 'OFF (15m+ only)'))
       : 'Settings changed — press OPTIMIZE SYSTEM FOR PROP FIRM to lock engine policy.';
   } catch (e) {}
 }
@@ -23101,17 +23312,26 @@ function propFirmSetTradeMode(mode) {
   mode = (String(mode || '').toUpperCase() === 'NORMAL') ? 'NORMAL' : 'PROPFIRM';
   propFirmState.tradeMode = mode;
   if (mode === 'PROPFIRM') {
-    // PROPFIRM always enforces risk rules (lots, day room, TF, max 1)
+    // PROPFIRM always enforces risk rules (lots, day room, max 1); 1m/3m/5m enabled when Allow Scalp is checked
     propFirmState.optimizeEnabled = true;
     propFirmState.optimized = true;
-    // Bump scalp TF to 15m so active TF matches PROPFIRM policy
-    try {
-      if (typeof algoState !== 'undefined' && (algoState.tf === '1m' || algoState.tf === '3m' || algoState.tf === '5m')) {
-        algoState.tf = '15m';
-        algoState.sec = 900;
-        if (typeof algoPersistState === 'function') algoPersistState();
-      }
-    } catch (eTf) {}
+    if (propFirmAllowScalp()) {
+      try {
+        if (typeof algoState !== 'undefined' && (!algoState.scalperMode || algoState.scalperMode === 'OFF')) {
+          if (typeof algoSetScalperMode === 'function') algoSetScalperMode('BOTH');
+          else algoState.scalperMode = 'BOTH';
+        }
+      } catch (eScP) {}
+    } else {
+      // Bump scalp TF to 15m so active TF matches default PROPFIRM policy
+      try {
+        if (typeof algoState !== 'undefined' && (algoState.tf === '1m' || algoState.tf === '3m' || algoState.tf === '5m')) {
+          algoState.tf = '15m';
+          algoState.sec = 900;
+          if (typeof algoPersistState === 'function') algoPersistState();
+        }
+      } catch (eTf) {}
+    }
   }
   // NORMAL mode: ensure scalper can trade 1m/3m (and 5m is always in ALGO_TF_ALLOWED)
   if (mode === 'NORMAL') {
@@ -23149,6 +23369,7 @@ function algoSyncSettingsUI() {
   try {
     const mode = (typeof algoTradeModeName === 'function') ? algoTradeModeName() : 'PROPFIRM';
     const isProp = mode === 'PROPFIRM';
+    const allowPropScalp = (typeof propFirmAllowScalp === 'function' && propFirmAllowScalp());
     const pill = document.getElementById('algoModePill');
     if (pill) {
       pill.classList.toggle('mode-prop', isProp);
@@ -23157,15 +23378,15 @@ function algoSyncSettingsUI() {
     const hdrSub = document.getElementById('algoHeaderSub');
     if (hdrSub) {
       hdrSub.textContent = isProp
-        ? 'PROPFIRM · 15m+ only · Max 1 open · Auto-Lot Risk Caps'
+        ? (allowPropScalp ? 'PROPFIRM · 1m–1D (NORMAL Rules) · Max 1 open · Auto-Lot Risk Caps' : 'PROPFIRM · 15m+ only · Max 1 open · Auto-Lot Risk Caps')
         : 'NORMAL · 1m–1D + Scalper · Max 4 open · Fixed/Uncapped Lots';
     }
     document.querySelectorAll('.algo-tf-btn').forEach(function (b) {
       const tf = String(b.getAttribute('data-tf') || '').toLowerCase();
-      const locked = isProp && (tf === '1m' || tf === '3m' || tf === '5m');
+      const locked = isProp && !allowPropScalp && (tf === '1m' || tf === '3m' || tf === '5m');
       b.classList.toggle('tf-locked', locked);
       b.classList.toggle('active', typeof algoState !== 'undefined' && tf === algoState.tf);
-      b.title = locked ? 'Locked in PROPFIRM mode (switch to NORMAL for scalp TFs)' : ('Select ' + tf.toUpperCase());
+      b.title = locked ? 'Locked in PROPFIRM mode (enable "Allow 1m/3m/5m" in Settings or switch to NORMAL)' : ('Select ' + tf.toUpperCase());
     });
     const normBox = document.getElementById('algoNormalSettingsBox');
     const normBadge = document.getElementById('algoNormalModeBadge');
@@ -23211,7 +23432,8 @@ function propFirmApplyTradeModeUI() {
   }
   const badge = document.getElementById('goldExecModeBadge');
   if (badge) {
-    badge.textContent = mode === 'PROPFIRM' ? 'PROPFIRM RULES ON' : 'NORMAL · NO PROP CAPS';
+    const _pSc = (typeof propFirmAllowScalp === 'function' && propFirmAllowScalp());
+    badge.textContent = mode === 'PROPFIRM' ? (_pSc ? 'PROPFIRM + 1m/3m/5m ON' : 'PROPFIRM RULES ON') : 'NORMAL · NO PROP CAPS';
     badge.style.color = mode === 'PROPFIRM' ? '#34d399' : '#fbbf24';
   }
   try { algoSyncSettingsUI(); } catch (eS) {}
@@ -23314,6 +23536,9 @@ try { propFirmLoad(); } catch (e) {}
 function propFirmIsPropMode() {
   return String((propFirmState && propFirmState.tradeMode) || 'PROPFIRM') === 'PROPFIRM';
 }
+function propFirmAllowScalp() {
+  return !!(typeof propFirmState !== 'undefined' && propFirmState && propFirmState.allowScalp);
+}
 
 /** Trade-mode TF policy — NORMAL and PROPFIRM are fully separate. */
 function algoTradeModeName() {
@@ -23328,11 +23553,11 @@ function algoTradeModeName() {
 /** TFs the current trade mode may open (live + backtest). */
 function algoModeAllowedTfs() {
   const mode = algoTradeModeName();
-  if (mode === 'PROPFIRM') {
-    // Prop: hold TFs only
+  if (mode === 'PROPFIRM' && !propFirmAllowScalp()) {
+    // Default Prop: hold TFs only
     return ['15m', '1h', '4h', '1d'];
   }
-  // NORMAL: all engine TFs + scalper when enabled
+  // NORMAL (and PROPFIRM with Allow 1m/3m/5m ON): all engine TFs + scalper when enabled
   const base = ['5m', '15m', '1h', '4h', '1d'];
   try {
     if (algoState && algoState.scalperMode && algoState.scalperMode !== 'OFF') {
@@ -23989,9 +24214,121 @@ function propFirmDayRoomUsd() {
   return Math.max(0, cap + Math.min(0, dayPnl));
 }
 
-/** True when PROPFIRM blocks a new entry (MT5 open, local open, or day room exhausted). */
+/** True when PROPFIRM Gold High-Impact News or live Fed/US President Speech prohibits entries. */
+function propFirmGoldNewsBlock() {
+  if (!propFirmIsPropMode()) return { block: false, state: 'BYPASSED', reason: 'NORMAL mode' };
+  if (propFirmState.newsVetoEnabled === false) return { block: false, state: 'OFF', reason: 'News shield disabled' };
+  const now = Date.now();
+  const manUntil = Number(propFirmState.manualNewsUntil) || 0;
+  if (manUntil > now) {
+    const mLeft = Math.max(1, Math.ceil((manUntil - now) / 60000));
+    return {
+      block: true,
+      state: 'LOCKED',
+      kind: 'SPEECH',
+      title: 'Manual Live Speech Lock',
+      mins: 0,
+      reason: 'PROPFIRM NEWS PROHIBITED · Manual Live Speech Shield (' + mLeft + 'm left)'
+    };
+  }
+  const evs = (typeof getCombinedGoldNewsEvents === 'function')
+    ? getCombinedGoldNewsEvents()
+    : ((typeof redFolderEvents !== 'undefined' && Array.isArray(redFolderEvents)) ? redFolderEvents : []);
+  for (let i = 0; i < evs.length; i++) {
+    const ev = evs[i];
+    if (!ev || !ev.timestamp) continue;
+    const mins = (Number(ev.timestamp) - now) / 60000;
+    const title = String(ev.title || 'High-Impact USD Event');
+    const isSpeech = ev.kind === 'SPEECH' || (typeof GOLD_HIGH_SPEECH_RE !== 'undefined' && GOLD_HIGH_SPEECH_RE.test(title));
+    const preMin = isSpeech ? 15 : 20;
+    const postMin = isSpeech ? 45 : 15;
+    if (mins <= preMin && mins >= -postMin) {
+      const timing = mins > 0 ? ('in ' + Math.max(1, Math.round(mins)) + 'm') : ('LIVE ' + Math.round(-mins) + 'm');
+      return {
+        block: true,
+        state: 'VETO',
+        kind: isSpeech ? 'SPEECH' : 'RELEASE',
+        title: title,
+        mins: mins,
+        reason: 'PROPFIRM NEWS PROHIBITED · ' + (isSpeech ? '🎙 ' : '') + title + ' (' + timing + ')'
+      };
+    }
+  }
+  try {
+    if (typeof avComputeSenses === 'function') {
+      const _av = avComputeSenses();
+      if (_av && _av.newsState === 'VETO') {
+        return {
+          block: true,
+          state: 'VETO',
+          kind: 'RELEASE',
+          title: _av.newsLabel || 'High-Impact Gold News',
+          mins: 0,
+          reason: 'PROPFIRM NEWS PROHIBITED · ' + (_av.newsLabel || 'High-impact news window')
+        };
+      }
+    }
+  } catch (eAvN) {}
+  return { block: false, state: 'CLEAR', reason: 'No high-impact Gold news/speech active' };
+}
+
+function propFirmToggleSpeechLock(mins) {
+  const dur = Math.max(5, Number(mins) || 30) * 60000;
+  const now = Date.now();
+  if ((Number(propFirmState.manualNewsUntil) || 0) > now) {
+    propFirmState.manualNewsUntil = 0;
+  } else {
+    propFirmState.manualNewsUntil = now + dur;
+  }
+  propFirmSave();
+  propFirmSyncNewsShieldUI();
+  try { if (typeof goldExecDomRefresh === 'function') goldExecDomRefresh(true); } catch (e) {}
+  try {
+    const st = propFirmGoldNewsBlock();
+    if (typeof algoUpdateStatus === 'function') {
+      algoUpdateStatus(st.block
+        ? ('<span class="bad">' + st.reason + '</span>')
+        : '<span class="ok">Manual Speech Lock cleared · Gold News Shield monitoring live</span>');
+    }
+  } catch (e2) {}
+}
+
+function propFirmSyncNewsShieldUI() {
+  try {
+    const el = document.getElementById('propNewsShieldStatus');
+    const btn = document.getElementById('propManualSpeechBtn');
+    const now = Date.now();
+    const manActive = (Number(propFirmState.manualNewsUntil) || 0) > now;
+    if (btn) {
+      btn.textContent = manActive
+        ? ('✕ CLEAR LOCK (' + Math.ceil((propFirmState.manualNewsUntil - now) / 60000) + 'm)')
+        : '🎙 +30M SPEECH LOCK';
+    }
+    if (!el) return;
+    const chk = propFirmGoldNewsBlock();
+    if (!propFirmIsPropMode()) {
+      el.textContent = 'NEWS SHIELD: Standby (PROPFIRM active mode enforces Gold News & Fed/President Speech blackout)';
+      el.style.color = '#94a3b8';
+    } else if (chk.block) {
+      el.textContent = '🚫 ' + chk.reason;
+      el.style.color = '#f87171';
+    } else {
+      const nextTxt = (typeof nextRedEvent !== 'undefined' && nextRedEvent && nextRedEvent.title)
+        ? ('Next: ' + (nextRedEvent.kind === 'SPEECH' ? '🎙 ' : '') + nextRedEvent.title + ' @ ' + (nextRedEvent.timeIST || '') + ' IST')
+        : 'Calendar + Fed/President Speech RSS synced';
+      el.textContent = '✓ NEWS SHIELD CLEAR · ' + nextTxt;
+      el.style.color = '#86efac';
+    }
+  } catch (e) {}
+}
+
+/** True when PROPFIRM blocks a new entry (Gold high-impact news, MT5 open, local open, or day room exhausted). */
 function propFirmBlocksNewTrade(tf) {
   if (!propFirmIsPropMode()) return { block: false };
+  const newsBlk = propFirmGoldNewsBlock();
+  if (newsBlk && newsBlk.block) {
+    return { block: true, reason: newsBlk.reason };
+  }
   try { propFirmScanMt5Account(); } catch (e) {}
   const brokerOpen = (typeof algoCountMt5BrokerOpen === 'function')
     ? algoCountMt5BrokerOpen()
@@ -24007,12 +24344,11 @@ function propFirmBlocksNewTrade(tf) {
   if (!(room > 1)) {
     return { block: true, reason: 'Day loss room exhausted ($' + room.toFixed(0) + ' left)' };
   }
-  // PROPFIRM: only 15m / 1H / 4H / 1D may open new trades (scalp TFs deferred).
-  // NORMAL mode never reaches here (early return above) — all TFs allowed.
-  if (propFirmState.htfPrefer !== false) {
+  // PROPFIRM: 15m+ only by default, or 1m/3m/5m enabled when Allow Scalp is toggled ON in Settings.
+  if (!propFirmAllowScalp() && propFirmState.htfPrefer !== false) {
     const t = String(tf || '').toLowerCase();
     if (t === '1m' || t === '3m' || t === '5m') {
-      return { block: true, reason: 'PROPFIRM allows 15m / 1H / 4H / 1D only (scalp TFs deferred)' };
+      return { block: true, reason: 'PROPFIRM allows 15m / 1H / 4H / 1D only (enable Allow 1m/3m/5m in Settings)' };
     }
   }
   return { block: false, room: room };
@@ -28478,15 +28814,16 @@ if ('serviceWorker' in navigator) {
 
       // Trade mode slider: Normal Trades vs PROPFIRM (persisted)
       try {
+        var _pScDom = (typeof propFirmAllowScalp === 'function' && propFirmAllowScalp());
         html += '<div class="ged-mode-wrap">' +
-          '<div class="ged-mode-title"><span>Trade mode</span><span style="color:' + (_tm === 'PROPFIRM' ? '#34d399' : '#93c5fd') + '">' + (_tm === 'PROPFIRM' ? '15m–1D' : '1m–1D') + '</span></div>' +
+          '<div class="ged-mode-title"><span>Trade mode</span><span style="color:' + (_tm === 'PROPFIRM' ? '#34d399' : '#93c5fd') + '">' + (_tm === 'PROPFIRM' && !_pScDom ? '15m–1D' : '1m–1D') + '</span></div>' +
           '<div class="ged-mode-track mode-' + (_tm === 'PROPFIRM' ? 'prop' : 'normal') + '" id="goldExecModeTrack" data-mode="' + _tm + '" onclick="propFirmToggleTradeMode()">' +
             '<div class="ged-mode-thumb" id="goldExecModeThumb"></div>' +
             '<div class="ged-mode-opt" data-m="NORMAL">NORMAL</div>' +
             '<div class="ged-mode-opt" data-m="PROPFIRM">PROPFIRM</div>' +
           '</div>' +
           '<div class="ged-mode-badge" id="goldExecModeBadge" style="color:' + (_tm === 'PROPFIRM' ? '#34d399' : '#fbbf24') + '">' +
-            (_tm === 'PROPFIRM' ? 'PROPFIRM RULES ON' : 'NORMAL · NO PROP CAPS') +
+            (_tm === 'PROPFIRM' ? (_pScDom ? 'PROPFIRM + 1m/3m/5m ON' : 'PROPFIRM RULES ON') : 'NORMAL · NO PROP CAPS') +
           '</div></div>';
 
         var _scan = (typeof propFirmScanMt5Account === 'function') ? propFirmScanMt5Account() : { balance:0, equity:0, closedPnl:0, openPnl:0, dayPnl:0, closedToday:0, openCount:0, source:'none' };
@@ -28549,6 +28886,12 @@ if ('serviceWorker' in navigator) {
               (Number.isFinite(_maxRoom) ? ('$' + Math.round(_maxRoom).toLocaleString() + ' / $' + Math.round(_maxLoss$).toLocaleString()) : ('Cap $' + Math.round(_maxLoss$).toLocaleString())),
               Number.isFinite(_maxRoom) ? _maxPct : 100, _maxCol);
 
+            var _pNews = (typeof propFirmGoldNewsBlock === 'function') ? propFirmGoldNewsBlock() : { block: false };
+            if (_pNews && _pNews.block) {
+              html += row('NEWS SHIELD', _pNews.title ? ('BLOCK · ' + String(_pNews.title).slice(0, 20)) : 'PROHIBITED', '#fb7185');
+            } else {
+              html += row('NEWS SHIELD', propFirmState.newsVetoEnabled === false ? 'OFF' : 'CLEAR · Fed/Pres OK', propFirmState.newsVetoEnabled === false ? '#fbbf24' : '#34d399');
+            }
             html += row('LIMITS', 'Open ' + (_scan.openCount || 0) + '/1 · Auto-Lot ON', (_scan.openCount >= 1) ? '#fb7185' : '#34d399');
           } catch (_eScan) {}
         } else {
