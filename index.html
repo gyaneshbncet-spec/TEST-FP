@@ -4625,7 +4625,7 @@ canvas#tvCanvas {
             ○ <b>TRENDLINE TOUCH REJECTION &amp; ZONES:</b><br>
             &nbsp;&nbsp;· <b>BUY</b> = green ↑ Support TL (2–5 valid touches) + wick sweep + close back above (fail-to-break) + <b>Discount zone</b> + HH/HL.<br>
             &nbsp;&nbsp;· <b>SELL</b> = red ↓ Resistance TL (2–5 valid touches) + wick sweep + close back below (fail-to-break) + <b>Premium zone</b> + LH/LL.<br>
-            ○ <b>HTF &amp; OKX 1D DELTA FILTER:</b> 15m+ follows 1D → 4H → 1H hierarchy; 1m/3m/5m obey OKX 1D Δ ≥ +1.50M (BUY ONLY) / ≤ −1.50M (SELL ONLY).<br>
+            ○ <b>HTF &amp; OKX 1D DELTA FILTER:</b> 15m+ follows 1D → 4H → 1H hierarchy; <b>1m/3m/5m NEW TRADES require OKX 1D Δ ≥ +1.50M (BUY ONLY) or ≤ −1.50M (SELL ONLY)</b> — below ±1.50M, no new 1m/3m/5m trade.<br>
             ○ <b>LIVE SAFETY:</b> Interbank gold candles only for price/SL/TP · OKX XAU-USDT-SWAP for pressure · MSS failure locks only that TF until realigned.
           </div>
         </div>
@@ -5260,7 +5260,7 @@ function getInstantCandleTimer() {
   return remaining;
 }
 
-const GP_BUILD_NO = 'BUILD #2026.12.14-17';
+const GP_BUILD_NO = 'BUILD #2026.12.15-02';
 const view = { zoom: 1.0, offsetX: 0, isDragging: false, dragStartX: 0, initialOffsetX: 0 };
 const chartStore = { gold: {}, dxy: {}, btc: {}, eth: {}, ustech: {} };
 const CHART_ASSET_META = {
@@ -18542,8 +18542,18 @@ function algoStructureGate(side, data, i, tf, mode) {
       }
     }
   } catch (eOkxG) {}
-  if (isScalp && okx1d && okx1d.active && side !== okx1d.dir) {
-    return { ok: false, struct: struct, reason: okx1d.label + ' — ' + side + ' blocked on ' + tfKey.toUpperCase(), daily: okx1d.dir };
+  if (isScalp) {
+    if (!isBacktest && (!okx1d || !okx1d.active)) {
+      return {
+        ok: false,
+        struct: struct,
+        reason: ((okx1d && okx1d.label) ? okx1d.label : 'OKX 1D Δ < 1.50M') + ' — 1m/3m/5m new trade blocked',
+        daily: 'NEUTRAL'
+      };
+    }
+    if (okx1d && okx1d.active && side !== okx1d.dir) {
+      return { ok: false, struct: struct, reason: okx1d.label + ' — ' + side + ' blocked on ' + tfKey.toUpperCase(), daily: okx1d.dir };
+    }
   }
 
   // Chronological 1D bias for BACKTEST (causal, zero lookahead)
@@ -19207,21 +19217,23 @@ function algoTlFailToBreak(c, side, linePx) {
   return false;
 }
 
-function algoNormalScalpStructureOk(struct, side) {
+function algoNormalScalpStructureOk(struct, side, emaOpt) {
   if (!struct) return { ok: false, reason: 'no structure' };
   if (struct.compressed || struct.microChop) {
     return { ok: false, reason: 'chop — NORMAL scalp blocked' };
   }
   const dir = String(struct.dir || '').toUpperCase();
   const cDir = String(struct.childDir || '').toUpperCase();
-  if (struct.sideways && cDir !== side) {
+  const emaOk = !!(emaOpt && ((side === 'BUY' && emaOpt.up && emaOpt.slope > 0 && !struct.trendFalling && !struct.brokenBuy) ||
+    (side === 'SELL' && emaOpt.down && emaOpt.slope < 0 && !struct.trendRising && !struct.brokenSell)));
+  if (struct.sideways && cDir !== side && !emaOk) {
     return { ok: false, reason: 'SIDEWAYS/chop — NORMAL scalp blocked' };
   }
   if (side === 'BUY') {
     if (struct.trendFalling || dir === 'SELL' || struct.brokenBuy) {
       return { ok: false, reason: 'no BUY swing structure (falling/broken/SELL dir)' };
     }
-    const good = !!(struct.alignedBuy || dir === 'BUY' || cDir === 'BUY' || (!!struct.hh && !!struct.hl) || (!!struct.trendRising && !struct.ll));
+    const good = !!(struct.alignedBuy || dir === 'BUY' || cDir === 'BUY' || emaOk || (!!struct.hh && !!struct.hl) || (!!struct.trendRising && !struct.ll));
     if (!good) return { ok: false, reason: 'BUY needs HH/HL swing structure' };
     return { ok: true, reason: 'BUY swing structure ' + (struct.detail || dir || 'OK') };
   }
@@ -19229,7 +19241,7 @@ function algoNormalScalpStructureOk(struct, side) {
     if (struct.trendRising || dir === 'BUY' || struct.brokenSell) {
       return { ok: false, reason: 'no SELL swing structure (rising/broken/BUY dir)' };
     }
-    const good = !!(struct.alignedSell || dir === 'SELL' || cDir === 'SELL' || (!!struct.lh && !!struct.ll) || (!!struct.trendFalling && !struct.hh));
+    const good = !!(struct.alignedSell || dir === 'SELL' || cDir === 'SELL' || emaOk || (!!struct.lh && !!struct.ll) || (!!struct.trendFalling && !struct.hh));
     if (!good) return { ok: false, reason: 'SELL needs LH/LL swing structure' };
     return { ok: true, reason: 'SELL swing structure ' + (struct.detail || dir || 'OK') };
   }
@@ -19640,9 +19652,14 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
       }
     }
   } catch (eOkxB) {}
-  if ((_curTfB === '1m' || _curTfB === '3m' || _curTfB === '5m') && okx1dBias && okx1dBias.active) {
-    if (okx1dBias.dir === 'BUY') sellDirOk = false;
-    else if (okx1dBias.dir === 'SELL') buyDirOk = false;
+  if (_curTfB === '1m' || _curTfB === '3m' || _curTfB === '5m') {
+    if (!isBtScan && (!okx1dBias || !okx1dBias.active)) {
+      buyDirOk = false;
+      sellDirOk = false;
+    } else if (okx1dBias && okx1dBias.active) {
+      if (okx1dBias.dir === 'BUY') sellDirOk = false;
+      else if (okx1dBias.dir === 'SELL') buyDirOk = false;
+    }
   }
   const buyBiasOk = buyDirOk;
   const sellBiasOk = sellDirOk;
@@ -19725,6 +19742,16 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
         }
       }
       if (!isBtPush) {
+        if (tfKey === '1m' || tfKey === '3m' || tfKey === '5m') {
+          const _okxNew = (typeof algoGetOkx1dDeltaBias === 'function') ? algoGetOkx1dDeltaBias() : null;
+          if (!_okxNew || !_okxNew.active || _okxNew.dir !== side) {
+            try {
+              algoUpdateStatus('<span class="warn">LIVE ' + String(tf || '').toUpperCase() +
+                ' blocked — ' + ((_okxNew && _okxNew.label) ? _okxNew.label : 'OKX 1D Δ < 1.50M') + '</span>');
+            } catch (e0d) {}
+            return;
+          }
+        }
         if (typeof propFirmIsPropMode === 'function' && propFirmIsPropMode()) {
           const pf = (typeof propFirmBlocksNewTrade === 'function')
             ? propFirmBlocksNewTrade(tfKey) : { block: false };
@@ -19826,8 +19853,11 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
         const livePx = Number(state && state.gold_price);
         const tickAt = Number(state && state._goldTickUpdatedAt) || 0;
         const tickFresh = livePx > 500 && tickAt > 0 && (Date.now() - tickAt) <= 90000;
+        const isFormingBar = Array.isArray(data) && i === data.length - 1;
         const nearLiveBar = Array.isArray(data) && i >= Math.max(0, data.length - 2);
-        if (tickFresh && nearLiveBar) entry = livePx;
+        const tolLivePx = Math.max(atr * 1.2, 3.0);
+        const insideClosedBar = isFormingBar || (livePx >= Number(c.l) - tolLivePx && livePx <= Number(c.h) + tolLivePx);
+        if (tickFresh && nearLiveBar && insideClosedBar) entry = livePx;
       }
     } catch (eLiveEntry) {}
     // SL: beyond sweep extreme + ATR buffer
@@ -20246,13 +20276,14 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
       try {
         if (isNormalMicroScalp) {
           const stOk = (typeof algoNormalScalpStructureOk === 'function')
-            ? algoNormalScalpStructureOk(tfStruct, 'BUY')
+            ? algoNormalScalpStructureOk(tfStruct, 'BUY', _emaT)
             : { ok: !!(structAlignedBuy || structDir === 'BUY') };
           if (!stOk.ok) continue;
         }
-        if (!isHoldBar && !childDiscOkB && typeof algoScalpPremiumDiscount === 'function') {
+        if (!isHoldBar && !childDiscOkB && !mainDiscOkB && typeof algoScalpPremiumDiscount === 'function') {
           const pdB = algoScalpPremiumDiscount(data, i, 'BUY', _scalpPdLb, tf);
-          if (pdB && !pdB.ok) continue;
+          const pdB24 = (pdB && !pdB.ok && _tfB === '1m') ? algoScalpPremiumDiscount(data, i, 'BUY', 24, tf) : null;
+          if (pdB && !pdB.ok && !(pdB24 && pdB24.ok)) continue;
         }
       } catch (ePdB) {}
       if (_btDiag) _btDiag.bPd++;
@@ -20477,13 +20508,14 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
       try {
         if (isNormalMicroScalp) {
           const stOkS = (typeof algoNormalScalpStructureOk === 'function')
-            ? algoNormalScalpStructureOk(tfStruct, 'SELL')
+            ? algoNormalScalpStructureOk(tfStruct, 'SELL', _emaT)
             : { ok: !!(structAlignedSell || structDir === 'SELL') };
           if (!stOkS.ok) continue;
         }
-        if (!isHoldBar && !childPremOkS && typeof algoScalpPremiumDiscount === 'function') {
+        if (!isHoldBar && !childPremOkS && !mainPremOkS && typeof algoScalpPremiumDiscount === 'function') {
           const pd = algoScalpPremiumDiscount(data, i, 'SELL', _scalpPdLbS, tf);
-          if (pd && !pd.ok) continue;
+          const pdS24 = (pd && !pd.ok && _tfB === '1m') ? algoScalpPremiumDiscount(data, i, 'SELL', 24, tf) : null;
+          if (pd && !pd.ok && !(pdS24 && pdS24.ok)) continue;
         }
       } catch (ePd) {}
       if (_btDiag) _btDiag.sPd++;
@@ -22094,6 +22126,9 @@ function algoBuildStructureOffline(candles, tf, assetOpt) {
       lines: liveLines,
       demand: liveDemand,
       supply: liveSupply,
+      histRays: lines,
+      histDemand: demand,
+      histSupply: supply,
       linesN: liveLines.length,
       demN: liveDemand.length,
       supN: liveSupply.length
@@ -22213,7 +22248,7 @@ function algoRenderDecisionAudit(candles, tf, lines, demand, supply, actualFound
     const smc=algoSMCStructureConfirm(candles,i,side,atr,demand,supply,tf);
     const sg = algoStructureGate(side, candles, i, tf, 'LIVE');
     const dirOk=bias.ok || (isMicroAudit && sg.ok);
-    const okx1dSideOk = !(isMicroAudit && okx1dAudit && okx1dAudit.active) || okx1dAudit.dir === side;
+    const okx1dSideOk = !isMicroAudit || !!(okx1dAudit && okx1dAudit.active && okx1dAudit.dir === side);
     // Mirror algoScanBar's live entry gate order exactly: 1D / OKX 1D direction,
     // TF structure, rejection, confluence, valid support/resistance zone, then SMC.
     const finalOk=dirOk&&okx1dSideOk&&sg.ok&&rejection&&conf.ok&&!!zone&&smc.ok;
@@ -22292,10 +22327,26 @@ async function algoScanTf(tf, mode, allowFetch) {
   }
   let found = [];
   try {
+    const _tfScanBt = String(tf || '').toLowerCase();
+    const _isScalpBt = String(mode || '').toUpperCase() === 'BACKTEST' &&
+      (_tfScanBt === '1m' || _tfScanBt === '3m' || _tfScanBt === '5m');
+    let scanLines = struct.lines || [];
+    if (_isScalpBt && Array.isArray(struct.histRays) && struct.histRays.length) {
+      const merged = scanLines.slice();
+      for (let hi = 0; hi < struct.histRays.length; hi++) {
+        const hr = struct.histRays[hi];
+        if (!hr || !(Number(hr.touchCount || 0) >= 3 || hr.qualityTag === 'HIGH')) continue;
+        const dup = merged.some(function (q) {
+          return q && q.type === hr.type && q.x1 === hr.x1 && q.x2 === hr.x2;
+        });
+        if (!dup) merged.push(hr);
+      }
+      scanLines = merged;
+    }
     found = algoScanSignals(candles, tf, mode, {
-      lines: struct.lines,
-      demand: struct.demand,
-      supply: struct.supply
+      lines: scanLines,
+      demand: _isScalpBt && Array.isArray(struct.histDemand) && struct.histDemand.length ? struct.histDemand : struct.demand,
+      supply: _isScalpBt && Array.isArray(struct.histSupply) && struct.histSupply.length ? struct.histSupply : struct.supply
     }) || [];
   } catch (scanErr) {
     console.warn('[GP Algo] signal scan failed', tf, scanErr);
@@ -22489,26 +22540,6 @@ async function algoAutoBacktestAllTfs(force) {
     });
     const st = algoComputeStats(_modeRows);
     setHistProg('✓ [' + modeName + '] complete · +' + totalAdded + ' new · TP ' + st.tp + ' · SL ' + st.sl + ' · OPEN ' + st.open + ' · ' + detail.join(' | '), true);
-    try {
-      if (progEl && progEl.parentNode) {
-        let diagEl = document.getElementById('algoBtDiagOut');
-        if (!diagEl) {
-          diagEl = document.createElement('pre');
-          diagEl.id = 'algoBtDiagOut';
-          diagEl.style.cssText = 'font-size:10px;color:#cbd5e1;background:#0b1220;padding:6px 8px;border-radius:6px;margin-top:6px;white-space:pre-wrap;word-break:break-word;';
-          progEl.parentNode.appendChild(diagEl);
-        }
-        const _d = window.__algoBtDiag || {};
-        diagEl.textContent = JSON.stringify({
-          scalperMode: algoState && algoState.scalperMode,
-          tradeMode: modeName,
-          okx1dNow: (typeof algoGetOkx1dDeltaBias === 'function') ? algoGetOkx1dDeltaBias() : null,
-          '1m': _d['1m'] || null,
-          '3m': _d['3m'] || null,
-          '5m': _d['5m'] || null
-        });
-      }
-    } catch (eDiagOut) {}
     algoUpdateStatus('<span class="ok">BACKTEST [' + modeName + '] · +' + totalAdded +
       ' new · ledger ' + algoLoadTrades().length + ' · OPEN ' + st.open +
       ' · TP ' + st.tp + ' · SL ' + st.sl + ' · ' + detail.join(' | ') +
@@ -24427,7 +24458,7 @@ function algoGetOkx1dDeltaBias(upToMs) {
     }
     const p = rfGetCurrentCandlePressure(1440, upToMs);
     if (!p || !p.ready) {
-      return { dir: 'NEUTRAL', delta: 0, buy: 0, sell: 0, ready: false, active: false, threshold: ALGO_OKX_1D_DELTA_MIN, label: 'OKX 1D syncing' };
+      return { dir: 'NEUTRAL', delta: 0, buy: 0, sell: 0, ready: false, active: false, threshold: ALGO_OKX_1D_DELTA_MIN, label: 'OKX 1D syncing (<1.50M) → NO 1m/3m/5m NEW TRADE' };
     }
     const d = Number(p.delta) || 0;
     const fmt = (typeof rfFmtPressure === 'function') ? rfFmtPressure(Math.abs(d)) : String(Math.round(Math.abs(d)));
@@ -24448,7 +24479,7 @@ function algoGetOkx1dDeltaBias(upToMs) {
     return {
       dir: 'NEUTRAL', delta: d, buy: p.buy, sell: p.sell, ready: true, active: false,
       threshold: ALGO_OKX_1D_DELTA_MIN,
-      label: 'OKX 1D Δ ' + (d >= 0 ? '+' : '-') + fmt + ' (<1.50M)'
+      label: 'OKX 1D Δ ' + (d >= 0 ? '+' : '-') + fmt + ' (<1.50M) → NO 1m/3m/5m NEW TRADE'
     };
   } catch (e) {
     return { dir: 'NEUTRAL', delta: 0, buy: 0, sell: 0, ready: false, active: false, threshold: ALGO_OKX_1D_DELTA_MIN, label: 'OKX 1D error' };
@@ -25638,9 +25669,10 @@ function algoUpdateTfLivePnl(){
       const tf=String(t.tf||p.timeframe||'LIVE').toUpperCase();const profit=Number(p.profit);
       rows.push({tf:tf,side:side,pnl:profit,source:'MT5'});
     });
-    // Include HTML-tracked open trades not yet broker-confirmed, clearly labelled.
-    log.forEach(function(t){if(!t||t.mt5Confirmed||!algoIsOpenTrade(t))return;
-      if(rows.some(function(r){return t.mt5Ticket&&String(t.mt5Ticket)===String(r.ticket);}))return;
+    // Include HTML-tracked open trades not already listed from live broker positions.
+    log.forEach(function(t){if(!t||!algoIsOpenTrade(t))return;
+      if(t.mt5Ticket&&rows.some(function(r){return String(t.mt5Ticket)===String(r.ticket);}))return;
+      if(t.mt5Confirmed&&MT5_BRIDGE.connected)return;
       const entry=Number(t.entry||t.price),px=Number(state&&state.gold_price);let pnl=Number(t.pnl);
       if(entry>0&&px>500&&typeof algoPnlPoints==='function')pnl=algoPnlPoints(t.side,entry,px,t.lots||1);
       if(!Number.isFinite(pnl))return;
@@ -25902,24 +25934,28 @@ function algoDrawTradesOnChart(ctx, getX, getY, chartW, topPad, chartH) {
       if (t.side === 'BUY' && t.sl != null && t.entry != null && !(t.sl < t.entry)) return;
       if (t.side === 'SELL' && t.sl != null && t.entry != null && !(t.sl > t.entry)) return;
 
-      // Match entry candle EXACTLY: barSlot → nearest slot → entry-time →
-      // rejection candle by entry price (high for SELL / low for BUY).
-      // Never invent a wrong bar; open trades only fall back to live edge
-      // when the entry bar has scrolled fully off the visible history.
+      // Match entry candle STRICTLY: barSlot -> slot+stepMs -> trade timestamp.
+      // Never pull off-screen trades onto live edge (chartW - 80) or arbitrary candles;
+      // never draw a marker in blank canvas away from its actual entry candle.
       let idx = (t.barSlot != null && bySlot.has(String(Number(t.barSlot))))
         ? bySlot.get(String(Number(t.barSlot))) : -1;
       const stepMs = (ALGO_TF_SECONDS[chartTf] || 900) * 1000;
+      const firstChartSlot = chartSlots.length ? chartSlots[0].slot : 0;
+      const lastChartSlot = chartSlots.length ? chartSlots[chartSlots.length - 1].slot : 0;
       if (idx < 0 && t.barSlot != null && chartSlots.length) {
         const targetSlot = Number(t.barSlot);
+        if (targetSlot < firstChartSlot - stepMs || targetSlot > lastChartSlot + stepMs) {
+          return; // trade bar is outside visible history — never plot on wrong bar
+        }
         let bestDelta = Infinity;
         for (let si = 0; si < chartSlots.length; si++) {
           const delta = Math.abs(chartSlots[si].slot - targetSlot);
           if (delta < bestDelta) { bestDelta = delta; idx = chartSlots[si].idx; }
         }
-        if (bestDelta > Math.max(stepMs * 1.25, 90000)) idx = -1;
+        if (bestDelta > Math.max(stepMs * 1.1, 90000)) idx = -1;
       }
-      // Match by trade timestamp → candle that contains that time
-      if (idx < 0 && t.ts && candleHistory && candleHistory.length) {
+      // Match by trade timestamp ONLY when barSlot was absent (legacy rows)
+      if (idx < 0 && t.barSlot == null && t.ts && candleHistory && candleHistory.length) {
         const ts = Number(t.ts);
         if (ts > 0) {
           for (let ci = candleHistory.length - 1; ci >= 0; ci--) {
@@ -25934,37 +25970,15 @@ function algoDrawTradesOnChart(ctx, getX, getY, chartW, topPad, chartH) {
         (t.mt5BrokerEntry > 0) ? t.mt5BrokerEntry
         : (t.entry != null ? t.entry : t.price)
       );
-      // Last resort: find rejection candle whose high/low contains entry price
-      // (SELL plots on the rejection high bar; BUY on rejection low bar)
-      if (idx < 0 && entry > 0 && candleHistory && candleHistory.length) {
-        const isBuySide = t.side === 'BUY';
-        let best = -1, bestScore = Infinity;
-        const from = Math.max(0, candleHistory.length - 80);
-        for (let ci = candleHistory.length - 1; ci >= from; ci--) {
-          const c = candleHistory[ci];
-          const hi = Number(c.h), lo = Number(c.l);
-          if (!(hi >= lo)) continue;
-          // Entry must sit inside the bar range (with tiny tolerance)
-          if (entry > hi + 0.35 || entry < lo - 0.35) continue;
-          // Prefer bar where entry is near the rejection extreme
-          const score = isBuySide ? Math.abs(lo - entry) : Math.abs(hi - entry);
-          if (score < bestScore) { bestScore = score; best = ci; }
-        }
-        if (best >= 0) idx = best;
-      }
-      let x;
-      if (idx >= 0 && candleHistory && candleHistory.length) {
-        x = getX(idx);
-      } else if (isOpen && candleHistory && candleHistory.length) {
-        // Only if entry bar unknown / scrolled away
-        x = getX(candleHistory.length - 1);
-      } else {
-        return;
-      }
-      if (x < -40 || x > chartW + 40) {
-        if (isOpen) x = Math.max(20, chartW - 80);
-        else return;
-      }
+      if (idx < 0 || !candleHistory || !candleHistory[idx]) return;
+      const barAtIdx = candleHistory[idx];
+      const barHi = Number(barAtIdx.h), barLo = Number(barAtIdx.l);
+      if (!(barHi >= barLo) || !(entry > 0)) return;
+      // Sanity check: marker Y must actually belong to this candle's price range (prevents floating air markers)
+      const pxTol = Math.max((barHi - barLo) * 0.75, entry * 0.0022, 6.0);
+      if (entry > barHi + pxTol || entry < barLo - pxTol) return;
+      const x = getX(idx);
+      if (!Number.isFinite(x) || x < -40 || x > chartW + 40) return;
       if (!(entry > 0)) return;
       // Display uses trade RR (1.5 on 1m/3m/5m, 1:2 on HTF). Prefer stored SL/TP.
       let slPx = Number(t.sl);
@@ -28707,12 +28721,15 @@ if ('serviceWorker' in navigator) {
         try {
           if (typeof algoGetOkx1dDeltaBias === 'function') {
             var d1b = algoGetOkx1dDeltaBias();
-            if (d1b && d1b.ready) {
-              var bCol = d1b.active ? (d1b.dir === 'BUY' ? '#34d399' : '#fb7185') : '#94a3b8';
+            if (d1b) {
+              var bCol = d1b.active ? (d1b.dir === 'BUY' ? '#34d399' : '#fb7185') : '#fbbf24';
               pressRows += '<div class="ged-empty" style="color:'+bCol+';font-weight:800">'+d1b.label+'</div>';
               if (d1b.active) {
                 pressPeek = d1b.dir + ' ONLY · 1D Δ' + (d1b.delta >= 0 ? '+' : '-') + rfFmtPressure(Math.abs(d1b.delta));
                 pressCol = bCol;
+              } else {
+                pressPeek = '1D Δ <1.5M · NO 1m/3m/5m';
+                pressCol = '#fbbf24';
               }
             }
           }
