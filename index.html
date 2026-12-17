@@ -3882,7 +3882,7 @@ canvas#tvCanvas {
   <div id="sideDrawerBuildFooter" style="margin-top:auto;padding:12px 14px 10px;border-top:1px solid rgba(51,65,85,0.55);display:flex;flex-direction:column;gap:4px;font-size:10px;color:#64748b;letter-spacing:0.4px">
     <div style="display:flex;justify-content:space-between;align-items:center;width:100%">
       <span>GP GOLD TERMINAL</span>
-      <span id="sideDrawerBuildTag" style="font-weight:800;color:#93c5fd;background:rgba(37,99,235,0.14);border:1px solid rgba(59,130,246,0.32);padding:2px 8px;border-radius:999px">BUILD #2026.12.13-10</span>
+      <span id="sideDrawerBuildTag" style="font-weight:800;color:#93c5fd;background:rgba(37,99,235,0.14);border:1px solid rgba(59,130,246,0.32);padding:2px 8px;border-radius:999px">BUILD #2026.12.16-23</span>
     </div>
     <div id="sideDrawerDevCredit" style="font-size:9.5px;font-weight:700;color:#94a3b8;letter-spacing:0.25px">Design and Developed by - Er Gyanesh Pandey</div>
   </div>
@@ -5332,7 +5332,7 @@ function getInstantCandleTimer() {
   return remaining;
 }
 
-const GP_BUILD_NO = 'BUILD #2026.12.15-15';
+const GP_BUILD_NO = 'BUILD #2026.12.16-23';
 const view = { zoom: 1.0, offsetX: 0, isDragging: false, dragStartX: 0, initialOffsetX: 0 };
 const chartStore = { gold: {}, dxy: {}, btc: {}, eth: {}, ustech: {} };
 const CHART_ASSET_META = {
@@ -6510,12 +6510,19 @@ function mergeOverlappingZones(zones) {
   let current = { ...sorted[0] };
   for (let i = 1; i < sorted.length; i++) {
     const next = sorted[i];
-    if (current.top >= next.bottom) {
+    const overlapBot = Math.max(current.bottom, next.bottom);
+    const overlapTop = Math.min(current.top, next.top);
+    const overlapSpan = Math.max(0, overlapTop - overlapBot);
+    const minH = Math.max(1e-9, Math.min(current.top - current.bottom, next.top - next.bottom));
+    const nearInTime = Math.abs((Number(current.startIndex) || 0) - (Number(next.startIndex) || 0)) <= 14;
+    if (current.top >= next.bottom && (nearInTime || (overlapSpan / minH) >= 0.45)) {
       current.bottom = Math.min(current.bottom, next.bottom);
       current.top = Math.max(current.top, next.top);
       current.startIndex = Math.max(current.startIndex, next.startIndex);
       current.volume = parseFloat((current.volume + next.volume).toFixed(3));
-      current.pct = Math.round((current.pct + next.pct) / 2);
+      current.pct = Math.max(Number(current.pct) || 0, Number(next.pct) || 0);
+      current.hasFvg = !!(current.hasFvg || next.hasFvg);
+      current.hasBos = !!(current.hasBos || next.hasBos);
       current.id = `merged_${current.startIndex}_${current.bottom.toFixed(2)}`;
     } else {
       merged.push(current);
@@ -6556,41 +6563,79 @@ function scanAndStoreOrderBlocks(data) {
   if (data.length < 15) return;
   allCandidateDemandOBs = [];
   allCandidateSupplyOBs = [];
+  const obAtrAt = function (idx) {
+    const s = Math.max(1, idx - 13);
+    let sum = 0, cnt = 0;
+    for (let k = s; k <= idx; k++) {
+      const a = data[k], p = data[k - 1];
+      if (!a || !p) continue;
+      sum += Math.max(Number(a.h) - Number(a.l), Math.abs(Number(a.h) - Number(p.c)), Math.abs(Number(a.l) - Number(p.c)));
+      cnt++;
+    }
+    return cnt ? (sum / cnt) : Math.max(0.01, Number(data[idx].h) - Number(data[idx].l));
+  };
   for (let i = 2; i < data.length - 3; i++) {
     const current = data[i];
     const next1 = data[i + 1];
     const next2 = data[i + 2];
     const fallbackRange = Math.max(0.01, (Number(current.c) || 100) * 0.0004);
-    const avgRange = ((data[i-1].h - data[i-1].l + data[i-2].h - data[i-2].l) / 2) || fallbackRange;
-    const isBull = (next1.c > next1.o) && ((next1.c - next1.o) + (next2.c - next2.o) > avgRange * 1.05);
-    if (current.c < current.o && isBull && (next2.c > current.h * 0.999)) {
-      const top = Math.max(current.o, current.c);
-      const bottom = current.l;
-      const rawK = current.quoteVol ? (current.quoteVol / 1000) : (current.v * 4.3);
-      const distinctVol = parseFloat((rawK * 0.4 + (current.h - current.l) * 4.2 + 18.5).toFixed(3));
-      const bodyRatio = Math.abs(current.c - current.o) / ((current.h - current.l) || 1);
-      const distinctPct = Math.min(62, Math.max(34, Math.round(35 + (bodyRatio * 25))));
-      allCandidateDemandOBs.push({
-        id: `dem_${i}_${bottom.toFixed(2)}`,
-        startIndex: i, top: top, bottom: bottom,
-        volume: distinctVol, pct: distinctPct,
-        tfName: state.tf_interval.toUpperCase()
-      });
+    const avgRange = ((data[i - 1].h - data[i - 1].l + data[i - 2].h - data[i - 2].l) / 2) || fallbackRange;
+    const atrLoc = Math.max(fallbackRange, obAtrAt(i));
+    const curRange = Math.max(1e-9, Number(current.h) - Number(current.l));
+    const curBody = Math.abs(Number(current.c) - Number(current.o));
+    const baseIndecision = curBody <= curRange * 0.35;
+    let prevHi6 = -Infinity, prevLo6 = Infinity;
+    for (let q = Math.max(0, i - 6); q < i; q++) {
+      prevHi6 = Math.max(prevHi6, Number(data[q].h));
+      prevLo6 = Math.min(prevLo6, Number(data[q].l));
     }
-    const isBear = (next1.c < next1.o) && ((next1.o - next1.c) + (next2.o - next2.c) > avgRange * 1.05);
-    if (current.c > current.o && isBear && (next2.c < current.l * 1.001)) {
-      const top = current.h;
-      const bottom = Math.min(current.o, current.c);
-      const rawK = current.quoteVol ? (current.quoteVol / 1000) : (current.v * 4.3);
-      const distinctVol = parseFloat((rawK * 0.4 + (current.h - current.l) * 3.8 + 15.2).toFixed(3));
-      const bodyRatio = Math.abs(current.c - current.o) / ((current.h - current.l) || 1);
-      const distinctPct = Math.min(58, Math.max(30, Math.round(30 + (bodyRatio * 24))));
-      allCandidateSupplyOBs.push({
-        id: `sup_${i}_${top.toFixed(2)}`,
-        startIndex: i, top: top, bottom: bottom,
-        volume: distinctVol, pct: distinctPct,
-        tfName: state.tf_interval.toUpperCase()
-      });
+
+    const bullMove = (Number(next1.c) - Number(next1.o)) + Math.max(0, Number(next2.c) - Number(next2.o));
+    const isBullDisp = (Number(next1.c) > Number(next1.o)) && bullMove >= Math.max(atrLoc * 1.10, avgRange * 1.10);
+    const bullBreak = Math.max(Number(next1.c), Number(next2.c)) > Number(current.h);
+    if ((current.c < current.o || baseIndecision) && isBullDisp && bullBreak) {
+      const top = Math.max(Number(current.o), Number(current.c));
+      const bottom = Number(current.l);
+      if (top > bottom) {
+        const hasFvg = Number(next2.l) > Number(current.h);
+        const hasBos = Math.max(Number(next1.c), Number(next2.c)) > prevHi6;
+        const rawK = current.quoteVol ? (current.quoteVol / 1000) : (current.v * 4.3);
+        const distinctVol = parseFloat((rawK * 0.4 + curRange * 4.2 + 18.5 + (hasFvg ? 12 : 0) + (hasBos ? 8 : 0)).toFixed(3));
+        const bodyRatio = curBody / curRange;
+        const distinctPct = Math.min(88, Math.max(38, Math.round(38 + (bodyRatio * 20) + (hasFvg ? 16 : 0) + (hasBos ? 12 : 0))));
+        allCandidateDemandOBs.push({
+          id: `dem_${i}_${bottom.toFixed(2)}`,
+          startIndex: i, top: top, bottom: bottom,
+          volume: distinctVol, pct: distinctPct,
+          hasFvg: hasFvg, hasBos: hasBos,
+          impulseAtr: Number((bullMove / Math.max(0.01, atrLoc)).toFixed(2)),
+          tfName: state.tf_interval.toUpperCase()
+        });
+      }
+    }
+
+    const bearMove = (Number(next1.o) - Number(next1.c)) + Math.max(0, Number(next2.o) - Number(next2.c));
+    const isBearDisp = (Number(next1.c) < Number(next1.o)) && bearMove >= Math.max(atrLoc * 1.10, avgRange * 1.10);
+    const bearBreak = Math.min(Number(next1.c), Number(next2.c)) < Number(current.l);
+    if ((current.c > current.o || baseIndecision) && isBearDisp && bearBreak) {
+      const top = Number(current.h);
+      const bottom = Math.min(Number(current.o), Number(current.c));
+      if (top > bottom) {
+        const hasFvg = Number(next2.h) < Number(current.l);
+        const hasBos = Math.min(Number(next1.c), Number(next2.c)) < prevLo6;
+        const rawK = current.quoteVol ? (current.quoteVol / 1000) : (current.v * 4.3);
+        const distinctVol = parseFloat((rawK * 0.4 + curRange * 3.8 + 15.2 + (hasFvg ? 12 : 0) + (hasBos ? 8 : 0)).toFixed(3));
+        const bodyRatio = curBody / curRange;
+        const distinctPct = Math.min(88, Math.max(36, Math.round(36 + (bodyRatio * 20) + (hasFvg ? 16 : 0) + (hasBos ? 12 : 0))));
+        allCandidateSupplyOBs.push({
+          id: `sup_${i}_${top.toFixed(2)}`,
+          startIndex: i, top: top, bottom: bottom,
+          volume: distinctVol, pct: distinctPct,
+          hasFvg: hasFvg, hasBos: hasBos,
+          impulseAtr: Number((bearMove / Math.max(0.01, atrLoc)).toFixed(2)),
+          tfName: state.tf_interval.toUpperCase()
+        });
+      }
     }
   }
   refreshActiveOrderBlocks(data);
@@ -6673,16 +6718,21 @@ function executeTradingViewRayArchitecture(data) {
       const price = kind === 'res' ? Number(data[i].h) : Number(data[i].l);
       const wing = Math.max(leftRight + 1, fast ? 5 : (is1d ? 8 : 6));
       const lo = Math.max(0, i - wing), hi = Math.min(n - 1, i + wing);
-      let reaction = 0;
-      for (let q = lo; q <= hi; q++) {
-        if (q === i) continue;
-        if (kind === 'res') reaction = Math.max(reaction, price - Number(data[q].l));
-        else reaction = Math.max(reaction, Number(data[q].h) - price);
+      let leftReac = 0, rightReac = 0;
+      for (let q = lo; q < i; q++) {
+        if (kind === 'res') leftReac = Math.max(leftReac, price - Number(data[q].l));
+        else leftReac = Math.max(leftReac, Number(data[q].h) - price);
       }
-      const prom = Math.max(0, reaction);
+      for (let q = i + 1; q <= hi; q++) {
+        if (kind === 'res') rightReac = Math.max(rightReac, price - Number(data[q].l));
+        else rightReac = Math.max(rightReac, Number(data[q].h) - price);
+      }
+      const prom = Math.max(0, Math.max(leftReac, rightReac));
+      const bothMin = Math.max(0, Math.min(leftReac, rightReac));
       const atrP = isHistBuild ? atrAtBar(Math.min(n - 1, i + leftRight)) : atr;
-      const minProminence = atrP * (fast ? 0.44 : (is1d ? 0.48 : 0.46));
-      if (prom < minProminence) continue;
+      const minProminence = atrP * (fast ? 0.52 : (is1d ? 0.66 : 0.58));
+      const minSideProm = atrP * (fast ? 0.14 : (is1d ? 0.18 : 0.16));
+      if (prom < minProminence || bothMin < minSideProm) continue;
       const last = out[out.length - 1];
       const minSwingGap = fast ? 5 : (is1d ? 7 : (is1hRay ? 4 : 5));
       if (last && i - last.i < minSwingGap) {
@@ -6702,12 +6752,14 @@ function executeTradingViewRayArchitecture(data) {
     const bTolL = Math.max(breakMin, atrL * (fast ? 0.16 : (isHiVolHold ? 0.16 : 0.10)));
     const span = b.i - a.i;
     const minSpan = fast ? 6 : 7;
-    if (span < minSpan || span > (fast ? 90 : 160)) return null;
+    if (span < minSpan || span > (fast ? 120 : 220)) return null;
     const slope = (b.p - a.p) / span;
-    if (!Number.isFinite(slope) || Math.abs(slope) > Math.max(0.6, atrL * 0.6)) return null;
-    // Directional slope 1:1 with entry rule: green support strictly rising, red resistance strictly falling
-    if (side === 'sup' && !(slope > 0)) return null;
-    if (side === 'res' && !(slope < 0)) return null;
+    const minSlope = isDxy ? 0.0005 : Math.max(0.003, atrL * 0.008);
+    const maxSlope = Math.max(0.45, atrL * 0.45);
+    if (!Number.isFinite(slope)) return null;
+    // Directional real-slope bounds 1:1 with Top/Bottom rule: no flat lines or near-vertical spikes
+    if (side === 'sup' && !(slope >= minSlope && slope <= maxSlope)) return null;
+    if (side === 'res' && !(slope <= -minSlope && slope >= -maxSlope)) return null;
     const at = function (idx) { return a.p + slope * (idx - a.i); };
 
     // Anchors only count if the candle wick actually sits on the geometric line
@@ -6718,18 +6770,29 @@ function executeTradingViewRayArchitecture(data) {
     const touchPts = [{ i: a.i, p: a.p }, { i: b.i, p: b.p }];
     let midTouches = 0;
 
-    // Between anchors: reject if any close breaks the line; count real wick tests
+    // Between anchors: enforce clean outer Top/Bottom envelope (no candles/wicks slicing randomly through)
+    let consecInner = 0;
+    const hardInnerTol = Math.max(bTolL * 1.85, atrL * 0.35);
+    const outerWickTol = Math.max(bTolL * 2.0, atrL * 0.48);
     for (let k = a.i + 1; k < b.i; k++) {
       const c = data[k], y = at(k);
       if (side === 'res') {
-        if (Number(c.c) > y + bTolL) return null;
-        if (Math.abs(Number(c.h) - y) <= tTolL && Number(c.c) <= y + tTolL * 0.3) {
+        if (Number(c.h) > y + outerWickTol) return null;
+        if (Number(c.c) > y + bTolL) {
+          consecInner++;
+          if (consecInner >= 2 || Number(c.c) > y + hardInnerTol) return null;
+        } else consecInner = 0;
+        if (Math.abs(Number(c.h) - y) <= tTolL && Number(c.c) <= y + tTolL * 0.35) {
           touchPts.push({ i: k, p: Number(c.h) });
           midTouches++;
         }
       } else {
-        if (Number(c.c) < y - bTolL) return null;
-        if (Math.abs(Number(c.l) - y) <= tTolL && Number(c.c) >= y - tTolL * 0.3) {
+        if (Number(c.l) < y - outerWickTol) return null;
+        if (Number(c.c) < y - bTolL) {
+          consecInner++;
+          if (consecInner >= 2 || Number(c.c) < y - hardInnerTol) return null;
+        } else consecInner = 0;
+        if (Math.abs(Number(c.l) - y) <= tTolL && Number(c.c) >= y - tTolL * 0.35) {
           touchPts.push({ i: k, p: Number(c.l) });
           midTouches++;
         }
@@ -6738,21 +6801,29 @@ function executeTradingViewRayArchitecture(data) {
 
     let lastTouch = b.i;
     let breakBar = n;
-    // After second pivot: count further tests; break on closed candle beyond line.
-    // Offline backtests track breakBar instead of deleting historical rays retrospectively.
+    let consecBreak = 0;
+    const touchMinGap = Math.max(pivotGap + 2, fast ? 5 : 4);
+    // After second pivot: count further distinct bounces; require decisive or 2-bar close break so sweep wicks don't kill active TLs.
     for (let k = b.i + 1; k < n; k++) {
       const atrK = isHistBuildL ? atrAtBar(Math.min(n - 1, k + 1)) : atr;
-      const tTolK = Math.max(touchMin, atrK * 0.24);
-      const bTolK = Math.max(breakMin, atrK * (fast ? 0.22 : (isHiVolHold ? 0.18 : 0.12)));
+      const tTolK = Math.max(touchMin, atrK * 0.30);
+      const bTolK = Math.max(breakMin, atrK * (fast ? 0.24 : (isHiVolHold ? 0.22 : 0.16)));
       const c = data[k], y = at(k), forming = (k === n - 1);
       const close = Number(c.c);
-      if (!forming && (side === 'res' ? close > y + bTolK : close < y - bTolK)) {
-        if (isHistBuildL) { breakBar = k; break; }
-        return null;
+      const beyondClose = !forming && (side === 'res' ? close > y + bTolK : close < y - bTolK);
+      const hardBreak = !forming && (side === 'res' ? close > y + Math.max(bTolK * 2.2, atrK * 0.85) : close < y - Math.max(bTolK * 2.2, atrK * 0.85));
+      if (beyondClose) {
+        consecBreak++;
+        if (hardBreak || consecBreak >= 2) {
+          if (isHistBuildL) { breakBar = k; break; }
+          return null;
+        }
+      } else {
+        consecBreak = 0;
       }
       const wick = side === 'res' ? Number(c.h) : Number(c.l);
-      const held = side === 'res' ? close <= y + tTolK * 0.3 : close >= y - tTolK * 0.3;
-      if (Math.abs(wick - y) <= tTolK && held && k - lastTouch >= pivotGap) {
+      const held = side === 'res' ? close <= y + tTolK * 0.35 : close >= y - tTolK * 0.35;
+      if (Math.abs(wick - y) <= tTolK && held && k - lastTouch >= touchMinGap) {
         touchPts.push({ i: k, p: wick });
         lastTouch = k;
         midTouches++;
@@ -6816,21 +6887,31 @@ function executeTradingViewRayArchitecture(data) {
     const r = Object.assign({}, old, { x1: Number(old.x1) + shift, x2: Number(old.x2) + shift });
     const m = (Number(r.y2) - Number(r.y1)) / (Number(r.x2) - Number(r.x1));
     if (!Number.isFinite(m) || r.x1 < 0 || r.x2 < 0 || r.x2 >= n) continue;
-    // Re-count live touches on current candles
-    let liveTouches = 0, broken = false;
+    // Re-count distinct live bounces (spaced by minGap, never 1-candle hugs) on current candles
+    let liveTouches = 0, broken = false, lastLiveTouch = -999, consecOldBrk = 0;
+    const liveGap = fast ? 5 : 4;
     const lastClosed = Math.max(0, n - 2);
     for (let k = Math.max(0, Math.floor(r.x1)); k <= lastClosed; k++) {
       const y = Number(r.y1) + m * (k - Number(r.x1));
       const c = data[k];
       if (!c) continue;
       const close = Number(c.c);
-      const beyond = r.type === 'res' ? (close > y + breakTol) : (close < y - breakTol);
-      if (beyond && k > r.x2) { broken = true; break; }
+      const beyond = r.type === 'res' ? (close > y + breakTol * 1.25) : (close < y - breakTol * 1.25);
+      const hardOld = r.type === 'res' ? (close > y + Math.max(breakTol * 2.2, atr * 0.85)) : (close < y - Math.max(breakTol * 2.2, atr * 0.85));
+      if (beyond && k > r.x2) {
+        consecOldBrk++;
+        if (hardOld || consecOldBrk >= 2) { broken = true; break; }
+      } else {
+        consecOldBrk = 0;
+      }
       const wick = r.type === 'res' ? Number(c.h) : Number(c.l);
-      if (Math.abs(wick - y) <= touchTol * 1.1) liveTouches++;
+      if (Math.abs(wick - y) <= touchTol * 1.15 && (k - lastLiveTouch) >= liveGap) {
+        liveTouches++;
+        lastLiveTouch = k;
+      }
     }
     if (broken) continue;
-    const need = fast ? 3 : 2;
+    const need = 2;
     if (liveTouches < need) continue; // drop weak / floating persisted lines
     const yNow = Number(r.y1) + m * ((n - 1) - Number(r.x1));
     if (Math.abs(livePx - yNow) > atr * (fast ? 8 : 7)) continue;
@@ -17806,29 +17887,63 @@ function algoCandleVol(c) {
   return Math.abs(Number(c.quoteVol) || Number(c.v) || Number(c.volume) || Number(c._v) || 0);
 }
 
-/** Strong rejection candle only — not a random bar.
- * BUY: long lower wick (sweep), closes in upper half.
- * SELL: long upper wick (sweep), closes in lower half.
+/** All institutional Trendline & Zone rejection candle types:
+ * 1) Classic Pinbar / Hammer / Shooting Star
+ * 2) Strong 1-bar Bullish/Bearish Engulfing / Marubozu Reversal
+ * 3) Dragonfly / Gravestone / Reversal Doji (tiny body + long tail)
+ * 4) 2-bar Engulfing / Railroad / Tweezer Reclaim (when prevBar is supplied)
  */
-function algoIsRejection(c, side, strength) {
-  const range = Math.max(1e-9, c.h - c.l);
-  const body = Math.abs(c.c - c.o);
-  const upper = c.h - Math.max(c.o, c.c);
-  const lower = Math.min(c.o, c.c) - c.l;
-  if (body / range > 0.92) return false;
+function algoIsRejection(c, side, strength, prevOpt) {
+  if (!c) return false;
+  const o = Number(c.o), h = Number(c.h), l = Number(c.l), cl = Number(c.c);
+  const range = Math.max(1e-9, h - l);
+  const body = Math.abs(cl - o);
+  const upper = h - Math.max(o, cl);
+  const lower = Math.min(o, cl) - l;
+  const bodyShare = body / range;
   const scalp = String(strength || '').toLowerCase() === 'scalp' || String(strength || '').toLowerCase() === 'high';
+  const prev = (prevOpt && Number(prevOpt.h) > 0) ? prevOpt : null;
+  const pRange = prev ? Math.max(1e-9, Number(prev.h) - Number(prev.l)) : 0;
+
   if (side === 'BUY') {
     const lowerShare = lower / range;
-    const closePos = (c.c - c.l) / range;
-    const bullEngulf = (c.c > c.o && body / range >= 0.30 && closePos >= 0.58);
-    if (lower <= upper * 1.02 && !bullEngulf) return false;
-    return bullEngulf || (scalp ? (lowerShare >= 0.15 && closePos >= 0.40) : (lowerShare >= 0.20 && closePos >= 0.42));
+    const closePos = (cl - l) / range;
+    // A) Pinbar / Hammer (including tiny opposite body hammer if tail >= 34% range and >= 1.15x body)
+    const pinOk = (lower > upper * 1.04) && (
+      (lowerShare >= (scalp ? 0.19 : 0.21) && closePos >= 0.45) ||
+      (lowerShare >= 0.34 && lower >= Math.max(0.01, body) * 1.15 && closePos >= 0.48)
+    );
+    // B) Bullish Engulfing / Strong Momentum Bounce (allows solid close even without long wick)
+    const bullMomentum = (cl > o && bodyShare >= 0.36 && closePos >= 0.58 && lower >= upper * 0.65);
+    const bullEngulfPrev = !!(prev && cl > o && cl >= Math.max(Number(prev.o), Number(prev.c)) &&
+      o <= Math.max(Number(prev.o), Number(prev.c)) + pRange * 0.15 && bodyShare >= 0.35 && closePos >= 0.56);
+    // C) Dragonfly / Long-legged Reversal Doji closing in top 42%
+    const bullDoji = (bodyShare <= 0.16 && lowerShare >= 0.38 && lower >= upper * 1.25 && closePos >= 0.58);
+    // D) 2-bar Tweezer Bottom / Sweep-and-Reclaim (prev swept lower wick, c confirms bullish close)
+    const tweezerBuy = !!(prev && cl > o && closePos >= 0.55 &&
+      (Number(prev.l) <= l + range * 0.25 || (Math.min(Number(prev.o), Number(prev.c)) - Number(prev.l)) / pRange >= 0.28) &&
+      cl > Number(prev.c));
+    return pinOk || bullMomentum || bullEngulfPrev || bullDoji || tweezerBuy;
   }
+
   const upperShare = upper / range;
-  const closePos = (c.c - c.l) / range;
-  const bearEngulf = (c.c < c.o && body / range >= 0.30 && closePos <= 0.42);
-  if (upper <= lower * 1.02 && !bearEngulf) return false;
-  return bearEngulf || (scalp ? (upperShare >= 0.15 && closePos <= 0.60) : (upperShare >= 0.20 && closePos <= 0.58));
+  const closePos = (cl - l) / range;
+  // A) Shooting Star / Bearish Pinbar (including small opposite body if upper tail >= 34% & >= 1.15x body)
+  const pinSellOk = (upper > lower * 1.04) && (
+    (upperShare >= (scalp ? 0.19 : 0.21) && closePos <= 0.55) ||
+    (upperShare >= 0.34 && upper >= Math.max(0.01, body) * 1.15 && closePos <= 0.52)
+  );
+  // B) Bearish Engulfing / Strong Bearish Reversal Close
+  const bearMomentum = (cl < o && bodyShare >= 0.36 && closePos <= 0.42 && upper >= lower * 0.65);
+  const bearEngulfPrev = !!(prev && cl < o && cl <= Math.min(Number(prev.o), Number(prev.c)) &&
+    o >= Math.min(Number(prev.o), Number(prev.c)) - pRange * 0.15 && bodyShare >= 0.35 && closePos <= 0.44);
+  // C) Gravestone / Reversal Doji closing in bottom 42%
+  const bearDoji = (bodyShare <= 0.16 && upperShare >= 0.38 && upper >= lower * 1.25 && closePos <= 0.42);
+  // D) 2-bar Tweezer Top / Sweep-and-Reclaim
+  const tweezerSell = !!(prev && cl < o && closePos <= 0.45 &&
+    (Number(prev.h) >= h - range * 0.25 || (Number(prev.h) - Math.max(Number(prev.o), Number(prev.c))) / pRange >= 0.28) &&
+    cl < Number(prev.c));
+  return pinSellOk || bearMomentum || bearEngulfPrev || bearDoji || tweezerSell;
 }
 
 /** True only if this rejection candle's wick actually touches/sweeps the zone price */
@@ -18217,6 +18332,7 @@ function algoDetectChochEvents(data, lookback) {
         index: i,
         side: side,
         price: Number(c.c),
+        flipPx: side === 'BUY' ? Number(swingHi.price) : Number(swingLo.price),
         strength: strength,
         strong: strength >= 0.85, // only strong CHoCH hard-blocks entries
         barSlot: c.barSlot != null ? Number(c.barSlot) : null,
@@ -18245,6 +18361,49 @@ function algoIsChochActive(data, maxAgeBars) {
     return { active: false, event: last, age: age };
   } catch (e) {
     return { active: false };
+  }
+}
+
+/** Real SMC CHoCH -> Wait Structure (age >= 2 bars) -> Pullback Retest detection (strictly causal 0..i). */
+function algoRecentRealChochRetest(data, i, side, atr) {
+  try {
+    if (!Array.isArray(data) || i < 20 || !data[i]) return { ok: false, hasChoch: false };
+    const sl = data.slice(0, i + 1);
+    const events = algoDetectChochEvents(sl, 56);
+    if (!events || !events.length) return { ok: false, hasChoch: false };
+    const last = events[events.length - 1];
+    if (!last || last.side !== side) return { ok: false, hasChoch: false };
+    const age = i - last.index;
+    // Enforce Wait Structure (minimum 2 bars after CHoCH break, max 12 bars fresh retest window)
+    if (age < 2 || age > 12) return { ok: false, hasChoch: age >= 2 && age <= 16, age: age, event: last };
+    const flipPx = Number(last.flipPx || last.price);
+    if (!(flipPx > 0)) return { ok: false, hasChoch: true, age: age, event: last };
+    // Ensure CHoCH impulse was not already invalidated between ev.index and i
+    const a = Math.max(Number(atr) || 1, 0.35);
+    let brokenBack = false;
+    for (let k = last.index + 1; k < i; k++) {
+      if (side === 'BUY' && Number(data[k].c) < flipPx - a * 1.45) { brokenBack = true; break; }
+      if (side === 'SELL' && Number(data[k].c) > flipPx + a * 1.45) { brokenBack = true; break; }
+    }
+    if (brokenBack) return { ok: false, hasChoch: false };
+    const c = data[i], prev = data[i - 1];
+    const tol = Math.max(a * 0.52, 0.55);
+    const rejOk = (typeof algoIsRejection === 'function') ? algoIsRejection(c, side, 'scalp', prev) : false;
+    if (!rejOk) return { ok: false, hasChoch: true, age: age, event: last, flipPx: flipPx };
+    const touchRetest = side === 'BUY'
+      ? (Number(c.l) <= flipPx + tol && Number(c.c) >= flipPx - a * 0.25 && (Number(c.c) >= Number(c.o) || algoIsRejection(c, 'BUY', 'high', prev)))
+      : (Number(c.h) >= flipPx - tol && Number(c.c) <= flipPx + a * 0.25 && (Number(c.c) <= Number(c.o) || algoIsRejection(c, 'SELL', 'high', prev)));
+    if (!touchRetest) return { ok: false, hasChoch: true, age: age, event: last, flipPx: flipPx };
+    return {
+      ok: true,
+      hasChoch: true,
+      age: age,
+      flipPx: flipPx,
+      event: last,
+      reason: 'Real CHoCH (' + age + 'b wait) + Retest @ $' + flipPx.toFixed(2)
+    };
+  } catch (eCh) {
+    return { ok: false, hasChoch: false };
   }
 }
 
@@ -19844,6 +20003,8 @@ function algoStructureGate(side, data, i, tf, mode) {
       return { ok: false, struct: struct, reason: _pn.reason, daily: daily || 'NEUTRAL', newsBlocked: true };
     }
   }
+  const _gateAtr = (data[i] && data[i].h != null && data[i].l != null) ? Math.max(0.6, Number(data[i].h) - Number(data[i].l)) : 1.5;
+  const _gateChochSide = (typeof algoRecentRealChochRetest === 'function') ? algoRecentRealChochRetest(data, i, side, _gateAtr) : { ok: false, hasChoch: false };
   // Chronological 1D bias for BACKTEST (causal, zero lookahead)
   var dailyGate = daily;
   if (isBacktest) {
@@ -19855,6 +20016,11 @@ function algoStructureGate(side, data, i, tf, mode) {
       dailyGate = 'BUY';
     } else if (struct.dir === 'SELL' || struct.alignedSell || (!!struct.lh && !!struct.ll && !struct.brokenSell && !struct.trendRising)) {
       dailyGate = 'SELL';
+    } else if (!struct.compressed && !struct.microChop && (struct.mainDir === 'BUY' || struct.mainDir === 'SELL')) {
+      dailyGate = struct.mainDir;
+    } else if (!struct.compressed && !struct.microChop && _gateChochSide && _gateChochSide.hasChoch &&
+               !(side === 'BUY' ? struct.brokenBuy : struct.brokenSell)) {
+      dailyGate = side;
     } else {
       dailyGate = 'NEUTRAL';
     }
@@ -19942,7 +20108,8 @@ function algoStructureGate(side, data, i, tf, mode) {
     const buyStructOk = !!struct.alignedBuy || struct.dir === 'BUY' ||
       (!!struct.hh && !!struct.hl && struct.dir !== 'SELL') ||
       (!!struct.hh && struct.dir !== 'SELL' && !struct.alignedSell) ||
-      (tfKey === '1h' && !struct.brokenBuy && !struct.trendFalling && (!!struct.trendRising || (!!struct.hl && !struct.ll)));
+      (tfKey === '1h' && !struct.brokenBuy && !struct.trendFalling && (!!struct.trendRising || (!!struct.hl && !struct.ll))) ||
+      (!struct.brokenBuy && !struct.trendFalling && (struct.mainDir === 'BUY' || !!(_gateChochSide && _gateChochSide.hasChoch)));
     if (!buyStructOk) {
       return { ok: false, struct: struct, reason: '1D BUY but ' + String(tf).toUpperCase() + ' structure not HH/HL (' + struct.dir + ') — wait realign', daily: daily };
     }
@@ -19994,7 +20161,8 @@ function algoStructureGate(side, data, i, tf, mode) {
     const sellStructOk = !!struct.alignedSell || struct.dir === 'SELL' ||
       (!!struct.lh && !!struct.ll && struct.dir !== 'BUY') ||
       (!!struct.ll && struct.dir !== 'BUY' && !struct.alignedBuy) ||
-      (tfKey === '1h' && !struct.brokenSell && !struct.trendRising && (!!struct.trendFalling || (!!struct.lh && !struct.hh)));
+      (tfKey === '1h' && !struct.brokenSell && !struct.trendRising && (!!struct.trendFalling || (!!struct.lh && !struct.hh))) ||
+      (!struct.brokenSell && !struct.trendRising && (struct.mainDir === 'SELL' || !!(_gateChochSide && _gateChochSide.hasChoch)));
     if (!sellStructOk) {
       return { ok: false, struct: struct, reason: '1D SELL but ' + String(tf).toUpperCase() + ' structure not LH/LL (' + struct.dir + ') — wait realign', daily: daily };
     }
@@ -20483,7 +20651,7 @@ function algoConfluencePack(side, mode, localLean, candle, tf, dataOpt, iOpt, tf
     if (d && d.newsState === 'VETO') bits.push('NEWS VETO');
   }
   score = Math.max(0, Math.min(100, Math.round(score)));
-  const need = isScalpTf ? 16 : (String(tf || '').toLowerCase() === '1h' ? 22 : 18);
+  const need = isScalpTf ? 24 : 26;
   const veto = !!(isLiveMode && d && d.newsState === 'VETO');
   const fpAligned = !fp || !fp.vol || ((side === 'BUY' && fp.side === 'BUY') || (side === 'SELL' && fp.side === 'SELL'));
   return { ok: score >= need && !veto, score: score, need: need,
@@ -20591,8 +20759,9 @@ function algoSMCStructureConfirm(data, i, side, atr, demand, supply, tf) {
   }
   const stH = (typeof algoTfStructure === 'function') ? algoTfStructure(data, i, tf) : null;
   const emH = (typeof algoBarEmaTrend === 'function') ? algoBarEmaTrend(data, i) : { up: false, down: false };
-  const bullHoldOk = (c.c > c.o || (typeof algoIsRejection === 'function' && algoIsRejection(c, 'BUY', '')));
-  const bearHoldOk = (c.c < c.o || (typeof algoIsRejection === 'function' && algoIsRejection(c, 'SELL', '')));
+  const _prevSmc = (i > 0 && data[i - 1]) ? data[i - 1] : null;
+  const bullHoldOk = (c.c > c.o || (typeof algoIsRejection === 'function' && algoIsRejection(c, 'BUY', 'scalp', _prevSmc)));
+  const bearHoldOk = (c.c < c.o || (typeof algoIsRejection === 'function' && algoIsRejection(c, 'SELL', 'scalp', _prevSmc)));
   const isLowerHold = (tfKey === '15m' || tfKey === '1h');
   const bullTrendPullback = !!(stH && !stH.trendFalling && !stH.brokenBuy && !stH.sideways &&
     (stH.hh3 || (isLowerHold && (stH.alignedBuy || (stH.hh && stH.hl)) && (emH.up || (emH.e50 > 0 && c.c >= emH.e50 - atr * 0.9 && emH.slope >= 0)))) && bullHoldOk);
@@ -20784,15 +20953,10 @@ function algoTlTouchGateOk(line, barI, strongRej, structBreakIndex, anyRej) {
   if (brk >= 0) {
     tIdx = tIdx.filter(function (ix) { return ix > brk; });
   }
-  // Max 5 touch lock
-  const MAX_TL_TOUCHES = 5;
+  // Allow up to 9 distinct swings along an intact unbroken trendline (previously 5 killed 3rd..8th trendline bounces)
+  const MAX_TL_TOUCHES = 9;
   if (tIdx.length > MAX_TL_TOUCHES) {
-    tIdx = tIdx.slice(0, MAX_TL_TOUCHES);
-  }
-  // If this bar is after the 5th locked touch, block further entries on this line
-  if (tIdx.length >= MAX_TL_TOUCHES) {
-    const fifth = tIdx[MAX_TL_TOUCHES - 1];
-    if (barI > fifth) return false; // locked after 5th touch
+    tIdx = tIdx.slice(-MAX_TL_TOUCHES);
   }
   const count = tIdx.length > 0 ? tIdx.length : (
     // touchCount fallback only when no break filter needed
@@ -20805,7 +20969,6 @@ function algoTlTouchGateOk(line, barI, strongRej, structBreakIndex, anyRej) {
     if (tIdx.length >= 3) {
       if (barI < tIdx[1]) return false;
       if (barI < tIdx[2] && !hasStrong) return false;
-      if (tIdx.length >= MAX_TL_TOUCHES && barI > tIdx[MAX_TL_TOUCHES - 1]) return false;
       return true;
     }
     return true; // touchCount ≥ 3, no indices, no active break filter
@@ -20907,6 +21070,13 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
 
   const deskLive = Number(state.smoothed_score) || 0;
   const local = algoLocalLean(data, i);
+  const prevBar = (i > 0 && data[i - 1]) ? data[i - 1] : null;
+  const realChochB = (typeof algoRecentRealChochRetest === 'function')
+    ? algoRecentRealChochRetest(data, i, 'BUY', atr)
+    : { ok: false, hasChoch: false, age: 0, flipPx: 0 };
+  const realChochS = (typeof algoRecentRealChochRetest === 'function')
+    ? algoRecentRealChochRetest(data, i, 'SELL', atr)
+    : { ok: false, hasChoch: false, age: 0, flipPx: 0 };
   const buyBias = algoHigherTfBias('BUY');
   const sellBias = algoHigherTfBias('SELL');
   const gateBuy = algoStructureGate('BUY', data, i, tf, mode);
@@ -20917,6 +21087,16 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
     : null;
   const confBuy = algoConfluencePack('BUY', mode, local, c, tf, data, i, tfStruct, mtfChartMap);
   const confSell = algoConfluencePack('SELL', mode, local, c, tf, data, i, tfStruct, mtfChartMap);
+  if (confBuy && (realChochB.ok || realChochB.hasChoch)) {
+    confBuy.score = Math.min(100, (Number(confBuy.score) || 0) + (realChochB.ok ? 10 : 5));
+    if (realChochB.ok && confBuy.score >= 28) confBuy.ok = true;
+    confBuy.bits = (confBuy.bits ? (confBuy.bits + ' · ') : '') + 'CHoCH(' + realChochB.age + 'b)';
+  }
+  if (confSell && (realChochS.ok || realChochS.hasChoch)) {
+    confSell.score = Math.min(100, (Number(confSell.score) || 0) + (realChochS.ok ? 10 : 5));
+    if (realChochS.ok && confSell.score >= 28) confSell.ok = true;
+    confSell.bits = (confSell.bits ? (confSell.bits + ' · ') : '') + 'CHoCH(' + realChochS.age + 'b)';
+  }
   // Direction plan:
   // · 1m/3m MICRO: both BUY and SELL allowed when LOCAL structure gate passes
   // · 5m+: aligned structure + macro EMA/1D support
@@ -21003,7 +21183,7 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
   const tfKeyDir = String(tf || '').toLowerCase();
   const isHoldTf = (tfKeyDir === '15m' || tfKeyDir === '1h' || tfKeyDir === '4h' || tfKeyDir === '1d');
   let buyDirOk = !!gateBuy.ok && !fallingMarket;
-  let sellDirOk = !!gateSell.ok && !!(tfStruct && (structDir === 'SELL' || structAlignedSell || (tfStruct.trendFalling && !tfStruct.trendRising) || (isScalpBar && tfStruct.childDir === 'SELL' && !tfStruct.trendRising)));
+  let sellDirOk = !!gateSell.ok && !!(tfStruct && (structDir === 'SELL' || structAlignedSell || (tfStruct.trendFalling && !tfStruct.trendRising) || (isScalpBar && tfStruct.childDir === 'SELL' && !tfStruct.trendRising) || (realChochS.ok && !tfStruct.trendRising && !tfStruct.brokenSell)));
   if (tfStruct && tfStruct.trendFalling) buyDirOk = false;
   if (tfStruct && tfStruct.trendRising) sellDirOk = false;
   if (upGreenNear > 0 && upGreenNear > downRedNear && !structAlignedSell) sellDirOk = false;
@@ -21027,8 +21207,9 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
     if (_rng80 && _rng80.hi > _rng80.lo) {
       const _p80 = (Number(c.c) - _rng80.lo) / (_rng80.hi - _rng80.lo);
       const _hh3 = !!(tfStruct && tfStruct.hh3), _ll3 = !!(tfStruct && tfStruct.ll3);
-      if (_p80 < 0.20 && !(isHoldTf && _ll3)) sellDirOk = false;
-      if (_p80 > 0.80 && !(isHoldTf && _hh3)) buyDirOk = false;
+      // Do NOT choke real rising-TL Higher-Lows or falling-TL Lower-Highs at extreme edge when active TL sits nearby
+      if (_p80 < 0.20 && !(isHoldTf && _ll3) && !(downRedNear > 0 && (structAlignedSell || _ll3))) sellDirOk = false;
+      if (_p80 > 0.80 && !(isHoldTf && _hh3) && !(upGreenNear > 0 && (structAlignedBuy || _hh3))) buyDirOk = false;
     }
     if (isScalpBar) {
       const _cDirS = (tfStruct && tfStruct.childDir) ? String(tfStruct.childDir).toUpperCase() : 'SIDEWAYS';
@@ -21290,7 +21471,36 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
   const counterSell = { ok: false, reason: isMicroScan ? 'micro structure+TL' : '1D authority' };
   const liveSellAllowed = sellDirOk;
 
-  function pushTrade(side, reason, zonePx, zoneKind) {
+  function algoTlChannelPullbackOk(side, px, bar, arr, idx, aVal, prevOpt) {
+    if (!bar || !(px > 0) || !Array.isArray(arr) || idx < 6) return false;
+    const look = Math.min(16, idx);
+    if (side === 'BUY') {
+      const touchedB = (Number(bar.l) <= px + Math.max(aVal * 0.38, 0.55)) ||
+        !!(prevOpt && Number(prevOpt.l) <= px + Math.max(aVal * 0.38, 0.55) && Number(bar.c) > Number(bar.o));
+      if (!(touchedB && Number(bar.c) > px)) return false;
+      let chanHi = -Infinity;
+      for (let k = idx - look; k < idx; k++) chanHi = Math.max(chanHi, Number(arr[k].h));
+      const span = chanHi - px;
+      if (!(span >= Math.max(aVal * 0.45, 0.45))) return false;
+      const chPos = (Number(bar.c) - px) / span;
+      return chPos >= 0 && chPos <= (prevOpt ? 0.60 : 0.55);
+    }
+    if (side === 'SELL') {
+      const touchedS = (Number(bar.h) >= px - Math.max(aVal * 0.38, 0.55)) ||
+        !!(prevOpt && Number(prevOpt.h) >= px - Math.max(aVal * 0.38, 0.55) && Number(bar.c) < Number(bar.o));
+      if (!(touchedS && Number(bar.c) < px)) return false;
+      let chanLo = Infinity;
+      for (let k = idx - look; k < idx; k++) chanLo = Math.min(chanLo, Number(arr[k].l));
+      const span = px - chanLo;
+      if (!(span >= Math.max(aVal * 0.45, 0.45))) return false;
+      const chPos = (Number(bar.c) - chanLo) / span;
+      return chPos >= (prevOpt ? 0.40 : 0.45) && chPos <= 1.0;
+    }
+    return false;
+  }
+
+  function pushTrade(side, reason, zonePx, zoneKind, metaOpt) {
+    const _tlChanPb = !!(metaOpt && metaOpt.tlChannelPb);
     // Mode TF policy (NORMAL = all allowed TFs; PROPFIRM = 15m+)
     try {
       if (typeof algoModeAllowsTf === 'function' && !algoModeAllowsTf(tf)) return;
@@ -21434,7 +21644,8 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
     if (tfStruct && tfStruct.mainSwing && tfStruct.childSwing) {
       const _bothSwNeutral = (tfStruct.mainDir === 'SIDEWAYS' && tfStruct.childDir === 'SIDEWAYS' &&
         ((side === 'BUY' && tfStruct.alignedBuy) || (side === 'SELL' && tfStruct.alignedSell)));
-      if (!_bothSwNeutral && tfStruct.mainDir !== side && tfStruct.childDir !== side) {
+      const _chochRejZone = (zoneKind === 'CHOCH_RETEST_SUP_OB' || zoneKind === 'CHOCH_RETEST_RES_OB');
+      if (!_bothSwNeutral && !_chochRejZone && tfStruct.mainDir !== side && tfStruct.childDir !== side) {
         _btRej('swingAlign_' + side); return;
       }
     }
@@ -21453,7 +21664,7 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
           if (st.microChop || st.compressed) { _btRej('uChopB'); return; }
           if (!_tlPbB && st.sideways && !(st.childDir === 'BUY' || (_emU.up && _emU.slope > 0 && !st.trendFalling))) { _btRej('uSideB'); return; }
           if (!_tlPbB && (st.trendFalling || dir === 'SELL')) { _btRej('uFallB'); return; }
-          const _pinB1m = !!(algoIsRejection(c, 'BUY', 'high') && (Math.min(Number(c.o), Number(c.c)) - Number(c.l)) >= Math.max(0.01, Math.abs(Number(c.c) - Number(c.o))) * 1.5);
+          const _pinB1m = !!(algoIsRejection(c, 'BUY', 'high', prevBar) && ((Math.min(Number(c.o), Number(c.c)) - Number(c.l)) >= Math.max(0.01, Math.abs(Number(c.c) - Number(c.o))) * 0.95 || Number(c.c) >= Number(c.o)));
           if (_tfU === '1m' && (st.liqGrabBuy || st.buyRecovery || (Number(c.c) <= Number(c.o) && !_pinB1m))) { _btRej('u1mQualB'); return; }
         }
         if (side === 'SELL') {
@@ -21461,7 +21672,7 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
           if (st.microChop || st.compressed) { _btRej('uChopS'); return; }
           if (!_tlPbS && st.sideways && !(st.childDir === 'SELL' || (_emU.down && _emU.slope < 0 && !st.trendRising))) { _btRej('uSideS'); return; }
           if (!_tlPbS && (st.trendRising || dir === 'BUY')) { _btRej('uRiseS'); return; }
-          const _pinS1m = !!(algoIsRejection(c, 'SELL', 'high') && (Number(c.h) - Math.max(Number(c.o), Number(c.c))) >= Math.max(0.01, Math.abs(Number(c.c) - Number(c.o))) * 1.5);
+          const _pinS1m = !!(algoIsRejection(c, 'SELL', 'high', prevBar) && ((Number(c.h) - Math.max(Number(c.o), Number(c.c))) >= Math.max(0.01, Math.abs(Number(c.c) - Number(c.o))) * 0.95 || Number(c.c) <= Number(c.o)));
           if (_tfU === '1m' && (st.liqGrabSell || st.sellRecovery || (Number(c.c) >= Number(c.o) && !_pinS1m))) { _btRej('u1mQualS'); return; }
         }
       }
@@ -21469,13 +21680,13 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
     // 2b) discount/premium — BOTH modes enforce strict discount (BUY) / premium (SELL) + 80-bar range guard
     try {
       const tfPd = String(tf || '').toLowerCase();
-      if (tfPd === '1m' || tfPd === '3m' || tfPd === '5m') {
+      if (!_tlChanPb && (tfPd === '1m' || tfPd === '3m' || tfPd === '5m')) {
         const rngN80 = algoRecentRange(data, i, 80);
         const pN80 = (rngN80 && rngN80.hi > rngN80.lo) ? ((Number(c.c) - rngN80.lo) / (rngN80.hi - rngN80.lo)) : 0.5;
         if (side === 'BUY' && pN80 > 0.84) { _btRej('p80B'); return; }
         if (side === 'SELL' && pN80 < 0.16) { _btRej('p80S'); return; }
       }
-      if (!isHoldBar && typeof algoScalpPremiumDiscount === 'function') {
+      if (!isHoldBar && !_tlChanPb && typeof algoScalpPremiumDiscount === 'function') {
         const pdGate = algoScalpPremiumDiscount(data, i, side, 24, tfPd);
         if (pdGate && !pdGate.ok) { _btRej('pdGate_' + side); return; }
       }
@@ -21534,80 +21745,87 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
     const RR_TARGET = isScalpPush ? 1.5 : 2;
     // Tight TL SL only on 1H/4H/1D. 15m uses classic structure SL below.
     const propHtfTight = !!isHtfTightTf;
+    const _tlChochAnchor = (zoneKind === 'SUPPORT_TL_BUY_DIR' || zoneKind === 'RESIST_TL_SELL_DIR' ||
+      zoneKind === 'CHOCH_RETEST_SUP_OB' || zoneKind === 'CHOCH_RETEST_RES_OB');
     if (side === 'BUY') {
       const z = Number(zonePx);
       let swingL3 = c.l;
-      if (isScalpPush && Array.isArray(data) && i >= 2) {
-        const candLo = Math.min(Number(c.l), Number(data[i - 1].l), Number(data[i - 2].l));
-        if ((entry - candLo) <= Math.max(atr * 2.4, 5.0)) swingL3 = candLo;
+      if (isScalpPush && Array.isArray(data) && i >= 1) {
+        let candLo = _tlChochAnchor
+          ? Math.min(Number(c.l), Number(data[i - 1].l))
+          : (i >= 2 ? Math.min(Number(c.l), Number(data[i - 1].l), Number(data[i - 2].l)) : Number(c.l));
+        if (!_tlChochAnchor && tfPush === '1m' && i >= 3) candLo = Math.min(candLo, Number(data[i - 3].l));
+        if ((entry - candLo) <= Math.max(atr * (_tlChochAnchor ? 1.25 : 1.8), 3.6)) swingL3 = candLo;
       }
       const structLow = Math.min(swingL3, (z > 0 ? z : c.l));
       const anchorLow = (propHtfTight && z > 0) ? Math.min(z, c.l) : structLow;
-      const buf = isScalpPush ? Math.max(atr * 0.90, 0.80)
-        : (propHtfTight ? Math.max(atr * 0.55, 1.20) : atr * SL_BUF);
-      sl = anchorLow - buf;
+      const buf = isScalpPush
+        ? (_tlChochAnchor
+          ? (tfPush === '1m' ? Math.max(atr * 1.00, 1.10) : Math.max(atr * 0.85, 0.85))
+          : (tfPush === '1m' ? Math.max(atr * 1.05, 1.15) : Math.max(atr * 0.90, 0.85)))
+        : (propHtfTight ? Math.max(atr * 0.85, 1.40) : Math.max(atr * 1.00, 1.25));
+      if (propHtfTight && z > 0) {
+        // Symmetric with SELL: anchor at TL - buf, or wick low - 0.45*ATR when wicked past TL
+        sl = z - buf;
+        if (c.l < z - atr * 0.15) sl = Math.min(sl, c.l - Math.max(atr * 0.45, 0.90));
+      } else {
+        sl = anchorLow - buf;
+      }
       if (!(sl < entry) || !(sl < anchorLow + 1e-9)) sl = Math.min(entry, anchorLow) - buf;
-      // Keep SL beyond structure — never tighten into the zone
-      if (sl > anchorLow - buf * 0.5) sl = anchorLow - buf;
-      risk = Math.max(isScalpPush ? 0.60 : 0.40, entry - sl);
-      if (!(risk > 0)) risk = atr * 0.55;
+      if (!(propHtfTight && z > 0) && sl > anchorLow - buf * 0.5) sl = anchorLow - buf;
+      risk = Math.max(isScalpPush ? 0.80 : 0.60, entry - sl);
+      if (!(risk > 0)) risk = atr * 0.65;
       if (isScalpPush) {
-        // GOLD SCALP FIX: keep SL at real structure, scale wide spike guard cleanly to Gold volatility.
-        const maxRisk = (tfPush === '1m') ? Math.min(Math.max(atr * 3.0, 4.50), 9.00)
-          : (tfPush === '3m' ? Math.min(Math.max(atr * 3.2, 5.50), 12.50)
-          : Math.min(Math.max(atr * 3.2, 6.00), 14.50));
-        const minRisk = (tfPush === '1m') ? Math.max(atr * 0.65, 1.50)
-          : (tfPush === '3m' ? Math.max(atr * 0.55, 1.10) : Math.max(atr * 0.55, 1.20));
-        if (risk > maxRisk) { _btRej('maxRisk'); return; } // structure too far — not a scalp
-        if (risk < minRisk) { _btRej('minRisk'); return; } // noise-level stop — skip
-        // SL stays at structure; TP from structure risk @ RR 1.5
+        const maxRisk = (tfPush === '1m') ? Math.min(Math.max(atr * 2.5, 4.20), 4.90)
+          : (tfPush === '3m' ? Math.min(Math.max(atr * 2.6, 4.60), 8.20)
+          : Math.min(Math.max(atr * 2.6, 5.20), 9.60));
+        const minRisk = (tfPush === '1m') ? Math.max(atr * 0.70, 1.45)
+          : (tfPush === '3m' ? Math.max(atr * 0.55, 1.20) : Math.max(atr * 0.55, 1.30));
+        if (risk > maxRisk) { _btRej('maxRisk'); return; }
+        if (risk < minRisk) { _btRej('minRisk'); return; }
         tp = entry + risk * RR_TARGET;
       } else if (propHtfTight) {
-        // 1H/4H/1D (prop + normal): skip late chase; cap risk ~1.85 ATR; TP = risk × 2
+        const distClose = (z > 0) ? Math.abs(Number(c.c) - z) : 0;
         const distFromTl = (z > 0) ? Math.abs(entry - z) : 0;
-        if (distFromTl > atr * 1.35) return; // chased too far past TL
-        const maxRiskHtf = Math.max(atr * 1.85, 8.0);
-        const minRiskHtf = Math.max(atr * 0.40, 1.50);
-        if (risk > maxRiskHtf) {
-          sl = entry - maxRiskHtf;
-          if (z > 0 && sl > z - buf * 0.25) sl = z - buf;
-          risk = Math.max(minRiskHtf, entry - sl);
-          if (risk > maxRiskHtf) return;
-        }
-        if (risk < minRiskHtf) return;
+        if (distClose > atr * 1.55 || distFromTl > Math.max(atr * 2.25, 3.0)) { _btRej('lateChase'); return; }
+        const htfCapMax = (tfPush === '1d') ? 60.0 : (tfPush === '4h' ? 42.0 : 28.0);
+        const htfCapFloor = (tfPush === '1d') ? 24.0 : (tfPush === '4h' ? 18.0 : 12.0);
+        const maxRiskHtf = Math.min(Math.max(atr * 2.45, htfCapFloor), htfCapMax);
+        const minRiskHtf = Math.max(atr * 0.45, 1.60);
+        if (risk > maxRiskHtf) { _btRej('maxRisk'); return; } // NEVER chop SL inside structural anchor
+        if (risk < minRiskHtf) { _btRej('minRisk'); return; }
         tp = entry + risk * RR_TARGET;
       } else {
-        // 15m: structure SL with late-chase & wide-stop guard
+        const distClose15 = (z > 0) ? Math.abs(Number(c.c) - z) : 0;
         const distFrom15 = (z > 0) ? Math.abs(entry - z) : 0;
-        if (distFrom15 > atr * 1.65) return;
-        const maxRisk15 = Math.min(Math.max(atr * 2.0, 8.0), 16.0);
-        const minRisk15 = Math.max(atr * 0.45, 1.50);
-        risk = Math.max(minRisk15, entry - sl);
-        if (risk > maxRisk15) {
-          sl = entry - maxRisk15;
-          if (z > 0 && sl > z - buf * 0.25) sl = z - buf;
-          risk = Math.max(minRisk15, entry - sl);
-          if (risk > maxRisk15) return;
-        }
-        if (risk < minRisk15) return;
+        if (distClose15 > atr * 1.55 || distFrom15 > Math.max(atr * 2.25, 3.0)) { _btRej('lateChase'); return; }
+        const maxRisk15 = Math.min(Math.max(atr * 2.50, 8.20), 16.50);
+        const minRisk15 = Math.max(atr * 0.45, 1.60);
+        if (risk > maxRisk15) { _btRej('maxRisk'); return; } // NEVER chop SL inside structure
+        if (risk < minRisk15) { _btRej('minRisk'); return; }
         sl = entry - risk;
         tp = entry + risk * RR_TARGET;
       }
     } else {
       const z = Number(zonePx);
       let swingH3 = c.h;
-      if (isScalpPush && Array.isArray(data) && i >= 2) {
-        const candHi = Math.max(Number(c.h), Number(data[i - 1].h), Number(data[i - 2].h));
-        if ((candHi - entry) <= Math.max(atr * 2.4, 5.0)) swingH3 = candHi;
+      if (isScalpPush && Array.isArray(data) && i >= 1) {
+        let candHi = _tlChochAnchor
+          ? Math.max(Number(c.h), Number(data[i - 1].h))
+          : (i >= 2 ? Math.max(Number(c.h), Number(data[i - 1].h), Number(data[i - 2].h)) : Number(c.h));
+        if (!_tlChochAnchor && tfPush === '1m' && i >= 3) candHi = Math.max(candHi, Number(data[i - 3].h));
+        if ((candHi - entry) <= Math.max(atr * (_tlChochAnchor ? 1.25 : 1.8), 3.6)) swingH3 = candHi;
       }
       const structHigh = Math.max(swingH3, (z > 0 ? z : c.h));
       const preferTlSl = (propHtfTight && z > 0);
-      const buf = isScalpPush ? Math.max(atr * 0.90, 0.80)
-        : (propHtfTight ? Math.max(atr * 0.55, 1.20) : atr * SL_BUF);
+      const buf = isScalpPush
+        ? (_tlChochAnchor
+          ? (tfPush === '1m' ? Math.max(atr * 1.00, 1.10) : Math.max(atr * 0.85, 0.85))
+          : (tfPush === '1m' ? Math.max(atr * 1.05, 1.15) : Math.max(atr * 0.90, 0.85)))
+        : (propHtfTight ? Math.max(atr * 0.85, 1.40) : Math.max(atr * 1.00, 1.25));
       if (preferTlSl) {
-        // SELL: SL just above resistance trendline (+ modest wick room)
         sl = z + buf;
-        if (c.h > z + atr * 0.15) sl = Math.max(sl, c.h + Math.max(atr * 0.25, 0.60));
+        if (c.h > z + atr * 0.15) sl = Math.max(sl, c.h + Math.max(atr * 0.45, 0.90));
       } else {
         sl = structHigh + buf;
       }
@@ -21615,43 +21833,36 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
         sl = Math.max(entry, preferTlSl ? z : structHigh) + buf;
       }
       if (!preferTlSl && sl < structHigh + buf * 0.5) sl = structHigh + buf;
-      risk = Math.max(isScalpPush ? 0.60 : 0.40, sl - entry);
-      if (!(risk > 0)) risk = atr * 0.55;
+      risk = Math.max(isScalpPush ? 0.80 : 0.60, sl - entry);
+      if (!(risk > 0)) risk = atr * 0.65;
       if (isScalpPush) {
-        const maxRisk = (tfPush === '1m') ? Math.min(Math.max(atr * 3.0, 4.50), 9.00)
-          : (tfPush === '3m' ? Math.min(Math.max(atr * 3.2, 5.50), 12.50)
-          : Math.min(Math.max(atr * 3.2, 6.00), 14.50));
-        const minRisk = (tfPush === '1m') ? Math.max(atr * 0.65, 1.50)
-          : (tfPush === '3m' ? Math.max(atr * 0.55, 1.10) : Math.max(atr * 0.55, 1.20));
+        const maxRisk = (tfPush === '1m') ? Math.min(Math.max(atr * 2.5, 4.20), 4.90)
+          : (tfPush === '3m' ? Math.min(Math.max(atr * 2.6, 4.60), 8.20)
+          : Math.min(Math.max(atr * 2.6, 5.20), 9.60));
+        const minRisk = (tfPush === '1m') ? Math.max(atr * 0.70, 1.45)
+          : (tfPush === '3m' ? Math.max(atr * 0.55, 1.20) : Math.max(atr * 0.55, 1.30));
         if (risk > maxRisk) { _btRej('maxRisk'); return; }
         if (risk < minRisk) { _btRej('minRisk'); return; }
         tp = entry - risk * RR_TARGET;
       } else if (propHtfTight) {
+        const distCloseS = (z > 0) ? Math.abs(Number(c.c) - z) : 0;
         const distFromTl = (z > 0) ? Math.abs(entry - z) : 0;
-        if (distFromTl > atr * 1.35) return; // late chase past resistance
-        const maxRiskHtf = Math.max(atr * 1.85, 8.0);
-        const minRiskHtf = Math.max(atr * 0.40, 1.50);
-        if (risk > maxRiskHtf) {
-          sl = entry + maxRiskHtf;
-          if (z > 0 && sl < z + buf * 0.25) sl = z + buf;
-          risk = Math.max(minRiskHtf, sl - entry);
-          if (risk > maxRiskHtf) return;
-        }
-        if (risk < minRiskHtf) return;
+        if (distCloseS > atr * 1.55 || distFromTl > Math.max(atr * 2.25, 3.0)) { _btRej('lateChase'); return; }
+        const htfCapMax = (tfPush === '1d') ? 60.0 : (tfPush === '4h' ? 42.0 : 28.0);
+        const htfCapFloor = (tfPush === '1d') ? 24.0 : (tfPush === '4h' ? 18.0 : 12.0);
+        const maxRiskHtf = Math.min(Math.max(atr * 2.45, htfCapFloor), htfCapMax);
+        const minRiskHtf = Math.max(atr * 0.45, 1.60);
+        if (risk > maxRiskHtf) { _btRej('maxRisk'); return; }
+        if (risk < minRiskHtf) { _btRej('minRisk'); return; }
         tp = entry - risk * RR_TARGET;
       } else {
+        const distClose15S = (z > 0) ? Math.abs(Number(c.c) - z) : 0;
         const distFrom15S = (z > 0) ? Math.abs(entry - z) : 0;
-        if (distFrom15S > atr * 1.65) return;
-        const maxRisk15S = Math.min(Math.max(atr * 2.0, 8.0), 16.0);
-        const minRisk15S = Math.max(atr * 0.45, 1.50);
-        risk = Math.max(minRisk15S, sl - entry);
-        if (risk > maxRisk15S) {
-          sl = entry + maxRisk15S;
-          if (z > 0 && sl < z + buf * 0.25) sl = z + buf;
-          risk = Math.max(minRisk15S, sl - entry);
-          if (risk > maxRisk15S) return;
-        }
-        if (risk < minRisk15S) return;
+        if (distClose15S > atr * 1.55 || distFrom15S > Math.max(atr * 2.25, 3.0)) { _btRej('lateChase'); return; }
+        const maxRisk15S = Math.min(Math.max(atr * 2.50, 8.20), 16.50);
+        const minRisk15S = Math.max(atr * 0.45, 1.60);
+        if (risk > maxRisk15S) { _btRej('maxRisk'); return; }
+        if (risk < minRisk15S) { _btRej('minRisk'); return; }
         sl = entry + risk;
         tp = entry - risk * RR_TARGET;
       }
@@ -21673,24 +21884,40 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
       // Aligned Main-Swing continuation trades do NOT get blocked by minor counter OBs.
       const msR = (tfStruct && tfStruct.mainSwing) ? tfStruct.mainSwing : null;
       const csR = (tfStruct && tfStruct.childSwing) ? tfStruct.childSwing : null;
-      // On 1m/3m/5m, avoid chasing Child Swing extremes (>72% BUY / <28% SELL without local momentum),
-      // while letting aligned Main-Swing LH/HL trend-continuation TL retests execute cleanly.
-      if (isScalpPush && csR && csR.dir !== 'SIDEWAYS') {
-        if (side === 'BUY' && csR.pos > 0.72 && local !== 'BUY') { _btRej('cPremNoLocB'); return; }
-        if (side === 'SELL' && csR.pos < 0.28 && local !== 'SELL') { _btRej('cDiscNoLocS'); return; }
+      // On 1m/3m/5m, avoid chasing Child Swing extremes (even when child dir is SIDEWAYS):
+      // never buy top / sell bottom without confirmed trend + local momentum.
+      if (isScalpPush && csR && csR.pos != null) {
+        if (!_tlChanPb) {
+          if (side === 'BUY' && csR.pos > 0.72 && local !== 'BUY') { _btRej('cPremNoLocB'); return; }
+          if (side === 'SELL' && csR.pos < 0.28 && local !== 'SELL') { _btRej('cDiscNoLocS'); return; }
+        } else {
+          if (side === 'BUY' && csR.pos > 0.82 && local !== 'BUY' && (!(msR && msR.dir === 'BUY') || htfMainDir === 'SELL' || csR.dir === 'SIDEWAYS')) { _btRej('cPremNoLocB'); return; }
+          if (side === 'SELL' && csR.pos < 0.20 && local !== 'SELL' && (!(msR && msR.dir === 'SELL') || htfMainDir === 'BUY' || csR.dir === 'SIDEWAYS')) { _btRej('cDiscNoLocS'); return; }
+        }
+        // Unconditional safety against literal top/bottom dead-volume or counter-HTF chase
+        if (side === 'BUY' && csR.pos > 0.85 && (htfMainDir === 'SELL' || Number(vm.ratio || 1) < 0.35)) { _btRej('cTopWeakB'); return; }
+        if (side === 'SELL' && csR.pos < 0.18 && (htfMainDir === 'BUY' || Number(vm.ratio || 1) < 0.35 || csR.dir === 'SIDEWAYS')) { _btRej('cBotWeakS'); return; }
+      }
+      // Exhausted Main-Swing extreme guard on scalps when Child isn't confirming and local candle lacks momentum
+      if (isScalpPush && msR && msR.pos != null && csR) {
+        if (side === 'SELL' && msR.pos < 0.16 && local !== 'SELL' && csR.dir !== 'SELL') { _btRej('msBotExhaustS'); return; }
+        if (side === 'BUY' && msR.pos > 0.84 && local !== 'BUY' && csR.dir !== 'BUY') { _btRej('msTopExhaustB'); return; }
+      }
+      // On 1m: never fade an active opposing Child Swing while 1M itself is SIDEWAYS without local candle confirmation
+      if (tfPush === '1m' && structDir === 'SIDEWAYS' && csR && csR.dir !== 'SIDEWAYS' && csR.dir !== side && local !== side) {
+        _btRej('1mSideOppChild'); return;
       }
       // Block aligned Main-Swing entry when Child Swing already flipped against us in the wrong half of Main
-      if (isScalpPush && msR && csR) {
+      if (isScalpPush && msR && csR && !_tlChanPb) {
         if (side === 'SELL' && msR.dir === 'SELL' && csR.dir === 'BUY' && msR.pos < 0.45) { _btRej('cFlipWrongHalfS'); return; }
         if (side === 'BUY' && msR.dir === 'BUY' && csR.dir === 'SELL' && msR.pos > 0.55) { _btRej('cFlipWrongHalfB'); return; }
       }
-      // Block upper/lower chase on scalps when BOTH parent 15m Main Swing AND 1D strongly oppose
+      // Block upper/lower chase on scalps when parent HTF / MTF opposes in wrong half (>58% BUY vs SELL, <42% SELL vs BUY)
       if (isScalpPush && (csR || msR)) {
         const _d1Htf = (typeof algoChrono1DBiasForBar === 'function') ? algoChrono1DBiasForBar(c) : 'NEUTRAL';
-        const _chkPosB = Math.max(csR ? csR.pos : 0.5, msR ? msR.pos : 0.5);
-        const _chkPosS = Math.min(csR ? csR.pos : 0.5, msR ? msR.pos : 0.5);
-        if (side === 'BUY' && htfMainDir === 'SELL' && _d1Htf === 'SELL' && _chkPosB > 0.52) { _btRej('htf1dUpperB'); return; }
-        if (side === 'SELL' && htfMainDir === 'BUY' && _d1Htf === 'BUY' && _chkPosS < 0.48) { _btRej('htf1dLowerS'); return; }
+        const _mtfAvgP = (mtfChartMap && mtfChartMap.ready && mtfChartMap.avgHtfPos != null) ? Number(mtfChartMap.avgHtfPos) : 0.5;
+        if (side === 'BUY' && htfMainDir === 'SELL' && (_d1Htf === 'SELL' || _mtfAvgP > 0.58) && (csR && csR.pos > 0.54 || _mtfAvgP > 0.58)) { _btRej('htf1dUpperB'); return; }
+        if (side === 'SELL' && htfMainDir === 'BUY' && (_d1Htf === 'BUY' || _mtfAvgP < 0.42) && (csR && csR.pos < 0.46 || _mtfAvgP < 0.42)) { _btRej('htf1dLowerS'); return; }
       }
       // On Higher Timeframes (15m/1H/4H/1D): enforce high-quality area, close/pinbar confirmation, and volume sanity
       if (!isScalpPush) {
@@ -21698,13 +21925,13 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
         const _lwH = Math.min(Number(c.o), Number(c.c)) - Number(c.l);
         const _uwH = Number(c.h) - Math.max(Number(c.o), Number(c.c));
         if ((tfPush === '15m' || tfPush === '1h')) {
-          if (side === 'BUY' && !(Number(c.c) > Number(c.o) || _lwH >= _bdH * 1.4)) { _btRej('htfCloseB'); return; }
-          if (side === 'SELL' && !(Number(c.c) < Number(c.o) || _uwH >= _bdH * 1.4)) { _btRej('htfCloseS'); return; }
+          if (side === 'BUY' && !(Number(c.c) > Number(c.o) || _lwH >= _bdH * 0.95 || algoIsRejection(c, 'BUY', 'high', prevBar))) { _btRej('htfCloseB'); return; }
+          if (side === 'SELL' && !(Number(c.c) < Number(c.o) || _uwH >= _bdH * 0.95 || algoIsRejection(c, 'SELL', 'high', prevBar))) { _btRej('htfCloseS'); return; }
         }
         if (tfPush === '4h' && vm && Number(vm.ratio) > 0 && Number(vm.ratio) < 0.35 && local !== side) {
           _btRej('htfLowVol4h'); return;
         }
-        if (msR && msR.dir !== 'SIDEWAYS') {
+        if (msR && msR.dir !== 'SIDEWAYS' && !_tlChanPb) {
           if (side === 'BUY' && msR.pos > 0.54 && !(Number(c.c) > Number(c.o) && Number(c.l) <= msR.dealingLo + (msR.dealingHi - msR.dealingLo) * 0.50)) {
             _btRej('htfMainPremB'); return;
           }
@@ -21713,24 +21940,30 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
           }
         }
       }
+      let oppTlWall = (side === 'BUY') ? Infinity : -Infinity;
+      if (Array.isArray(lines)) {
+        for (let wi = 0; wi < lines.length; wi++) {
+          const wl = lines[wi];
+          if (!wl || wl.x2 === wl.x1) continue;
+          if (wl.breakBar != null && i >= Number(wl.breakBar)) continue;
+          const ws = (wl.y2 - wl.y1) / (wl.x2 - wl.x1);
+          const wpx = wl.y1 + ws * (i - wl.x1);
+          if (side === 'BUY' && wl.type === 'res' && wpx > entry + atr * 0.15) oppTlWall = Math.min(oppTlWall, wpx);
+          if (side === 'SELL' && wl.type === 'sup' && wpx < entry - atr * 0.15) oppTlWall = Math.max(oppTlWall, wpx);
+        }
+      }
+      if ((side === 'BUY' && Number.isFinite(oppTlWall) && oppTlWall > entry) ||
+          (side === 'SELL' && Number.isFinite(oppTlWall) && oppTlWall < entry)) {
+        const availTl = (side === 'BUY') ? (oppTlWall - entry) : (entry - oppTlWall);
+        if (availTl < risk * (isScalpPush ? 1.15 : 1.35)) { _btRej('oppTlWall'); return; }
+      }
       const counterMain = !!(msR && ((side === 'BUY' && msR.dir === 'SELL') || (side === 'SELL' && msR.dir === 'BUY')));
       if (counterMain && msR) {
         if (side === 'BUY' && msR.pos > 0.50) { _btRej('cMainDisc'); return; }
         if (side === 'SELL' && msR.pos < 0.50) { _btRej('cMainPrem'); return; }
-        let oppWall = (side === 'BUY') ? Infinity : -Infinity;
+        let oppWall = oppTlWall;
         if (side === 'BUY' && Number(msR.protectedHi) > entry) oppWall = Math.min(oppWall, Number(msR.protectedHi));
         if (side === 'SELL' && Number(msR.protectedLo) < entry) oppWall = Math.max(oppWall, Number(msR.protectedLo));
-        if (Array.isArray(lines)) {
-          for (let wi = 0; wi < lines.length; wi++) {
-            const wl = lines[wi];
-            if (!wl || wl.x2 === wl.x1) continue;
-            if (wl.breakBar != null && i >= Number(wl.breakBar)) continue;
-            const ws = (wl.y2 - wl.y1) / (wl.x2 - wl.x1);
-            const wpx = wl.y1 + ws * (i - wl.x1);
-            if (side === 'BUY' && wl.type === 'res' && wpx > entry + atr * 0.15) oppWall = Math.min(oppWall, wpx);
-            if (side === 'SELL' && wl.type === 'sup' && wpx < entry - atr * 0.15) oppWall = Math.max(oppWall, wpx);
-          }
-        }
         if ((side === 'BUY' && Number.isFinite(oppWall) && oppWall > entry) ||
             (side === 'SELL' && Number.isFinite(oppWall) && oppWall < entry)) {
           const availSpace = (side === 'BUY') ? (oppWall - entry) : (entry - oppWall);
@@ -21746,6 +21979,7 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
     try {
       if (mtfChartMap && mtfChartMap.ready) {
         const mtfEv = mtfChartMap.evaluateSide(side, isScalpPush ? risk * 1.05 : risk * 0.85);
+        // NEVER bypass MTF_HTF_PREMIUM_TRAP (e.g. BUY @ 71% HTF Premium) or MTF_HTF_DISCOUNT_TRAP (SELL @ 5% HTF Discount)!
         if (mtfEv && !mtfEv.ok) {
           _btRej(mtfEv.code || 'mtfBlock');
           if (String(mode || '').toUpperCase() !== 'BACKTEST') {
@@ -21757,8 +21991,26 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
           _mtfAtZone = !!mtfEv.atHtfZone;
           _mtfTag = mtfEv.reason || '';
         }
+        // On 1m scalps: block counter-macro trades when BOTH 1D/OKX-1D or Macro oppose without 15m confirmation
+        // On 1m scalps: block counter-macro trades AND require >=1 institutional anchor (local/EMA/MTF-Zone/CHoCH/Vol)
+        if (tfPush === '1m') {
+          const _oppSide = side === 'BUY' ? 'SELL' : 'BUY';
+          const _chochConf1m = !!(side === 'BUY' ? realChochB.ok : realChochS.ok);
+          const _d1Opp1m = !!(!_chochConf1m && dailyPlan === _oppSide && okx1dBias && okx1dBias.active && okx1dBias.dir === _oppSide && htfMainDir !== side);
+          const _macOpp1m = !!(!_chochConf1m && !_mtfAtZone && mtfChartMap.macroDir === _oppSide && ((okx1dBias && okx1dBias.active && okx1dBias.dir === _oppSide) || htfMainDir === _oppSide));
+          if (_d1Opp1m || _macOpp1m) {
+            _btRej('1mCounterMacro');
+            return;
+          }
+          const _hasMom1m = !!(local === side || (typeof _emaT !== 'undefined' && _emaT && (side === 'BUY' ? _emaT.up : _emaT.down)) ||
+            _mtfAtZone || (side === 'BUY' ? realChochB.hasChoch : realChochS.hasChoch) || Number(vm.ratio || 0) >= 1.15);
+          if (!_hasMom1m) {
+            _btRej('1mNoMomAnchor');
+            return;
+          }
+        }
       }
-      if (isScalpPush && !_mtfAtZone && typeof algoRecentRange === 'function') {
+      if (isScalpPush && !_mtfAtZone && !_tlChanPb && typeof algoRecentRange === 'function') {
         const rng72 = algoRecentRange(data, i, 72);
         const ms72 = (tfStruct && tfStruct.mainSwing) ? tfStruct.mainSwing : null;
         if (rng72 && rng72.hi > rng72.lo) {
@@ -21847,18 +22099,18 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
   const isNormalMicroScalp = !!(isMicroScalpTf && (_modeRej === 'NORMAL' || _allowPropScalp));
   const _isPropMode = (_modeRej === 'PROPFIRM') || ((typeof propFirmIsPropMode === 'function') && propFirmIsPropMode());
   const _bypassPropParity = _isPropMode && _allowPropScalp;
-  // NORMAL scalp: market must be trending; sideways blocks both sides EXCEPT confirmed Main/OKX1D TL pullback bounces
-  if (isNormalMicroScalp && sidewaysMarket && !structAlignedBuy && !_tlHlBuyPullback) buyDirOk = false;
-  if (isNormalMicroScalp && sidewaysMarket && !structAlignedSell && !_tlLhSellPullback) sellDirOk = false;
-  if (isNormalMicroScalp && sidewaysMarket && !structAlignedBuy && !structAlignedSell && !_tlHlBuyPullback && !_tlLhSellPullback) {
+  // NORMAL scalp: market must be trending; sideways blocks both sides EXCEPT confirmed Main/OKX1D TL pullback bounces or Real CHoCH Wait-Retests
+  if (isNormalMicroScalp && sidewaysMarket && !structAlignedBuy && !_tlHlBuyPullback && !realChochB.ok) buyDirOk = false;
+  if (isNormalMicroScalp && sidewaysMarket && !structAlignedSell && !_tlLhSellPullback && !realChochS.ok) sellDirOk = false;
+  if (isNormalMicroScalp && sidewaysMarket && !structAlignedBuy && !structAlignedSell && !_tlHlBuyPullback && !_tlLhSellPullback && !realChochB.ok && !realChochS.ok) {
     buyDirOk = false;
     sellDirOk = false;
   }
-  // Hold: both modes need a real rejection wick (scalp threshold). Empty strength was ambiguous.
+  // Hold: both modes need a real rejection wick/engulfing/doji/tweezer (scalp threshold).
   const buyRejOk = isMicroScalpTf
-    ? algoIsRejection(c, 'BUY', 'scalp')
-    : (isHoldBar ? algoIsRejection(c, 'BUY', 'scalp')
-      : (isScalpBar ? true : algoIsRejection(c, 'BUY', '')));
+    ? algoIsRejection(c, 'BUY', 'scalp', prevBar)
+    : (isHoldBar ? algoIsRejection(c, 'BUY', 'scalp', prevBar)
+      : (isScalpBar ? true : algoIsRejection(c, 'BUY', '', prevBar)));
   if (_btDiag) {
     if (buyDirOk) _btDiag.bDir++;
     if (buyDirOk && buyRejOk) _btDiag.bRej++;
@@ -21872,12 +22124,11 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
     for (let li = 0; li < lines.length; li++) {
       const l = lines[li];
       if (!l || l.type !== 'sup') continue; // teal support ONLY
-      const _lrB = Math.max(1, Number(l.leftRight) || 3);
-      if (l.x2 != null && (Number(l.x2) + _lrB - 1) > i) continue;
+      if (l.x2 != null && Number(l.x2) > i) continue;
       if (l.breakBar != null && i >= Number(l.breakBar)) continue;
-      const strongRejBuy = algoIsRejection(c, 'BUY', 'high') || algoIsRejection(c, 'BUY', 'scalp');
+      const strongRejBuy = algoIsRejection(c, 'BUY', 'high', prevBar) || algoIsRejection(c, 'BUY', 'scalp', prevBar);
       // Any rejection (weaker wick OK) — valid only in 3-point area via algoTlTouchGateOk
-      const anyRejBuy = strongRejBuy || algoIsRejection(c, 'BUY', '') || algoIsRejection(c, 'BUY', 'scalp');
+      const anyRejBuy = strongRejBuy || algoIsRejection(c, 'BUY', '', prevBar) || algoIsRejection(c, 'BUY', 'scalp', prevBar);
       // ONLY a real BUY-structure break resets TL touch validity.
       // Intact HH/HL structure must NOT lose its touches (dir alone is not a break).
       const structBrkBuy = (tfStruct && tfStruct.brokenBuy &&
@@ -21897,10 +22148,14 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
       if (!algoIsUpwardSupport(l)) continue; // BUY = green ↑ slope only
       if (nearestSupFalling && nearestSup && nearestSup.line === l) continue;
       if (_btDiag) _btDiag.bSlp++;
-      if (!algoNearLine(c, l, i, isScalpBar ? atr * 1.1 : atr)) continue;
-      if (_btDiag) _btDiag.bNear++;
       const slope = algoLineSlope(l);
       const px = l.y1 + slope * (i - l.x1);
+      const pxPrev = l.y1 + slope * ((i - 1) - l.x1);
+      const _prevTouchB = !!(prevBar && Number(prevBar.l) <= pxPrev + Math.max(atr * 0.35, 0.55) &&
+        Number(c.c) > px && Number(c.c) > Number(c.o) && algoIsRejection(c, 'BUY', 'high', prevBar) &&
+        Number(c.l) <= px + atr * 0.90);
+      if (!algoNearLine(c, l, i, isScalpBar ? atr * 1.15 : atr * 1.10) && !_prevTouchB) continue;
+      if (_btDiag) _btDiag.bNear++;
       // Fail-to-break support: close ABOVE TL (held) on ALL TFs & modes — no break-through entries.
       if (typeof algoTlFailToBreak === 'function') {
         if (!algoTlFailToBreak(c, 'BUY', px)) continue;
@@ -21908,27 +22163,26 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
       if (_btDiag) _btDiag.bFtb++;
       if (Number(c.c) < Number(c.o)) {
         const _lw = Math.min(c.o, c.c) - c.l, _bd = Math.max(0.01, Math.abs(c.c - c.o));
-        if (_lw < _bd * 1.2) continue;
+        if (_lw < _bd * 0.90 || !algoIsRejection(c, 'BUY', 'scalp', prevBar)) continue;
       }
       const mid = (c.h + c.l) / 2;
-      // Support line must sit in LOWER half of the bar (discount area)
-      if (px > mid + atr * 0.25) continue;
+      // Support line sits in LOWER half of bar OR strong bullish engulf/rejection right off the line
+      const _wickEngulfB = _prevTouchB || (Number(c.l) <= px + Math.max(atr * 0.32, 0.50) && Number(c.c) > Number(c.o));
+      if (px > mid + atr * 0.30 && !_wickEngulfB) continue;
       if (_btDiag) _btDiag.bMid++;
-      // Tighten chase distance so orders place AT the trendline area, not far above it
-      const _wickEngulfB = (!isHoldBar && Number(c.l) <= px + Math.max(atr * 0.28, 0.45) && Number(c.c) > Number(c.o));
-      const maxChaseBuy = isHoldBar ? 1.25 : (_wickEngulfB ? 2.05 : 1.65);
+      const maxChaseBuy = isHoldBar ? (_prevTouchB ? 1.65 : 1.50) : (_prevTouchB ? 1.65 : (_wickEngulfB ? 1.55 : 1.35));
       if (Math.abs(Number(c.c) - px) > atr * maxChaseBuy) continue;
       if (_btDiag) _btDiag.bCh++;
-      const buyTouchOk = isMicroScalpTf
+      const buyTouchOk = _prevTouchB || (isMicroScalpTf
         ? (algoWickSweepsZone(c, 'BUY', px, atr) ||
-           (Number(c.l) <= px + Math.max(atr * 0.28, 0.45) && Number(c.c) > px && algoIsRejection(c, 'BUY', 'scalp')))
+           (Number(c.l) <= px + Math.max(atr * 0.38, 0.55) && Number(c.c) > px && algoIsRejection(c, 'BUY', 'scalp', prevBar)))
         : (isHoldBar
-          // 15m/1H/4H/1D: wick support TL + close ABOVE (fail-to-break), not soft near-line only
-          ? ((algoWickSweepsZone(c, 'BUY', px, atr) || (Number(c.l) <= px + Math.max(atr * 0.26, 0.50))) && Number(c.c) > px)
+          // 15m/1H/4H/1D: wick support TL + close ABOVE (fail-to-break)
+          ? ((algoWickSweepsZone(c, 'BUY', px, atr) || (Number(c.l) <= px + Math.max(atr * 0.40, 0.65))) && Number(c.c) > px)
           : (isScalpBar
             ? (algoNearLine(c, l, i, atr * 1.35) || algoWickSweepsZone(c, 'BUY', px, atr) ||
-               (Number(c.l) <= px + atr * 0.35 && Number(c.c) >= px - atr * 0.15))
-            : algoWickSweepsZone(c, 'BUY', px, atr)));
+               (Number(c.l) <= px + atr * 0.38 && Number(c.c) >= px - atr * 0.15))
+            : algoWickSweepsZone(c, 'BUY', px, atr))));
       if (!buyTouchOk) continue;
       if (_btDiag) _btDiag.bTouch++;
       let smcBuy = { ok: true, reason: isScalpBar ? 'green↑ TL touch · discount' : 'TL + structure' };
@@ -21936,15 +22190,19 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
         smcBuy = algoSMCStructureConfirm(data, i, 'BUY', atr, demand, supply, tf);
         const _lwB = Math.min(Number(c.o), Number(c.c)) - Number(c.l);
         const _bdB = Math.max(0.01, Math.abs(Number(c.c) - Number(c.o)));
-        const _pinB = (Number(c.c) >= Number(c.o) || _lwB >= _bdB * 1.35);
+        const _pinB = (Number(c.c) >= Number(c.o) || _lwB >= _bdB * 0.95 || algoIsRejection(c, 'BUY', 'high', prevBar));
+        const _tlTouchesB = (l.touches && l.touches.length) || Number(l.touchCount) || 0;
+        const _tlMainOr1dB = !!(dailyPlan === 'BUY' || htfMainDir === 'BUY' || (tfStruct && tfStruct.mainDir === 'BUY'));
         if (isNormalMicroScalp && !smcBuy.ok && (structAlignedBuy || (tfStruct && tfStruct.hh && tfStruct.hl) || (_tlHlBuyPullback && buyTouchOk)) && strongRejBuy && _pinB) {
           smcBuy = { ok: true, reason: 'NORMAL scalp BUY TL touch + strong rej' };
         } else if (isUltraMicroTf && !smcBuy.ok && (structAlignedBuy || (tfStruct && tfStruct.hh && tfStruct.hl)) && strongRejBuy && _pinB) {
           smcBuy = { ok: true, reason: 'ultra-scalp BUY green↑ TL + strong rej' };
-        } else if ((_tfB === '15m' || _tfB === '1h') && !smcBuy.ok && !sidewaysMarket && tfStruct && !tfStruct.brokenBuy &&
-            (structAlignedBuy || (tfStruct.hh && tfStruct.hl)) && strongRejBuy && Number(c.c) > px && _pinB) {
+        } else if ((_tfB === '15m' || _tfB === '1h') && !smcBuy.ok && tfStruct && !tfStruct.brokenBuy && !tfStruct.microChop && !tfStruct.compressed &&
+            ((!sidewaysMarket && (structAlignedBuy || (tfStruct.hh && tfStruct.hl))) || (_tlTouchesB >= 3 && _tlMainOr1dB)) && strongRejBuy && Number(c.c) > px && _pinB) {
           smcBuy = { ok: true, reason: _tfB + ' green↑ TL touch rejection + structure' };
-        } else if (!smcBuy.ok && isMicroScalpTf && structAlignedBuy && algoIsRejection(c, 'BUY', 'scalp')) {
+        } else if (!smcBuy.ok && realChochB.hasChoch && algoIsRejection(c, 'BUY', 'scalp', prevBar) && Number(c.c) > px) {
+          smcBuy = { ok: true, reason: 'Real CHoCH (' + realChochB.age + 'b wait) + green↑ TL' };
+        } else if (!smcBuy.ok && isMicroScalpTf && structAlignedBuy && algoIsRejection(c, 'BUY', 'scalp', prevBar)) {
           const rsn = String(smcBuy.reason || '');
           if (rsn.indexOf('CHoCH') >= 0 || rsn.indexOf('sweep') >= 0 || rsn.indexOf('discount') >= 0) {
             smcBuy = { ok: true, reason: 'scalp structure + green↑ TL + rejection (soft SMC)' };
@@ -21958,22 +22216,25 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
         if (!smcBuy.ok) continue;
       } catch (eSmcB) {}
       if (_btDiag) _btDiag.bSmc++;
-      // Discount zone required with upward support TL (strict in BOTH modes)
+      // Discount zone required with upward support TL — measured either on recent box OR rising TL channel discount
+      const _tlChanOkB = algoTlChannelPullbackOk('BUY', px, c, data, i, atr, _prevTouchB ? prevBar : null);
       const _scalpPdLb = (_tfB === '1m') ? 40 : 24;
       const rng = algoRecentRange(data, i, _scalpPdLb);
       const rng24B = (_tfB === '1m') ? algoRecentRange(data, i, 24) : null;
       const rng48B = (_tfB === '15m' || _tfB === '1h') ? algoRecentRange(data, i, 48) : null;
       const mainDiscOkB = !!(tfStruct && tfStruct.mainSwing && tfStruct.mainSwing.dir === 'BUY' && tfStruct.mainSwing.pos <= 0.54);
       const childDiscOkB = !!(isMicroScalpTf && tfStruct && tfStruct.childSwing && tfStruct.childSwing.dir === 'BUY' && tfStruct.childSwing.pos <= 0.54);
-      if (rng && rng.hi > rng.lo) {
+      if (!_tlChanOkB && rng && rng.hi > rng.lo) {
         const posPx = (px - rng.lo) / (rng.hi - rng.lo);
         const posPx48 = (rng48B && rng48B.hi > rng48B.lo) ? ((px - rng48B.lo) / (rng48B.hi - rng48B.lo)) : posPx;
         const posLo24B = (rng24B && rng24B.hi > rng24B.lo) ? ((Number(c.l) - rng24B.lo) / (rng24B.hi - rng24B.lo)) : 1;
         const posLoB = Math.min((Number(c.l) - rng.lo) / (rng.hi - rng.lo), posLo24B);
         const posEffB = (rng48B && rng48B.hi > rng48B.lo) ? Math.min(posPx, posPx48) : posPx;
-        if (isHoldBar ? (posEffB > 0.52 && !mainDiscOkB)
-          : (isMicroScalpTf ? (posPx > 0.54 && posLoB > 0.50 && !mainDiscOkB && !childDiscOkB)
-          : (isScalpBar ? (posPx > 0.54 && posLoB > 0.48 && !mainDiscOkB) : (posPx > 0.54)))) continue;
+        const _tlRiseOkB = !!((structAlignedBuy || _tlHlBuyPullback || mainDiscOkB) && (rng.hi - Number(c.l)) >= Math.max(atr * 0.55, 0.70));
+        const _limB = _tlRiseOkB ? 0.62 : 0.54;
+        if (isHoldBar ? (posEffB > (_tlRiseOkB ? 0.58 : 0.52) && !mainDiscOkB)
+          : (isMicroScalpTf ? (posPx > _limB && posLoB > (_limB - 0.04) && !mainDiscOkB && !childDiscOkB)
+          : (isScalpBar ? (posPx > _limB && posLoB > (_limB - 0.06) && !mainDiscOkB) : (posPx > 0.54)))) continue;
       }
       if (_btDiag) _btDiag.bRng++;
       try {
@@ -21983,7 +22244,8 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
             : { ok: !!(structAlignedBuy || structDir === 'BUY') };
           if (!stOk.ok) continue;
         }
-        if (!isHoldBar && !childDiscOkB && !mainDiscOkB && typeof algoScalpPremiumDiscount === 'function') {
+        const _tlRiseBypassB = _tlChanOkB || !!(isMicroScalpTf && (structAlignedBuy || _tlHlBuyPullback) && rng && (rng.hi - Number(c.l)) >= Math.max(atr * 0.55, 0.70) && ((px - rng.lo) / Math.max(1e-9, rng.hi - rng.lo)) <= 0.62);
+        if (!isHoldBar && !childDiscOkB && !mainDiscOkB && !_tlRiseBypassB && typeof algoScalpPremiumDiscount === 'function') {
           const pdB = algoScalpPremiumDiscount(data, i, 'BUY', _scalpPdLb, tf);
           const pdB24 = (pdB && !pdB.ok && _tfB === '1m') ? algoScalpPremiumDiscount(data, i, 'BUY', 24, tf) : null;
           if (pdB && !pdB.ok && !(pdB24 && pdB24.ok)) continue;
@@ -21995,19 +22257,51 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
       pushTrade('BUY',
         'BUY @ GREEN ↑ TL · discount · structure · ' + smcBuy.reason + ' · ≥' + minTLTouchesBuy + ' touches · vol ' + vm.ratio.toFixed(2) + '×' +
         (vm.usedProxy ? ' (range)' : '') + ' · desk ' + deskLive.toFixed(1) + ' · 1D bull ' + buyBias.count + '/' + buyBias.n,
-        px, 'SUPPORT_TL_BUY_DIR');
+        px, 'SUPPORT_TL_BUY_DIR', { tlChannelPb: _tlChanOkB });
       if (out.length) out[out.length - 1].reason += ' · conf ' + confBuy.score + '/100 · ' + confBuy.bits;
       if (out.length) out[out.length - 1].conf = confBuy.score;
       if (out.length) out[out.length - 1].fp = confBuy.fp || null;
       tookBuy = true;
       break;
     }
-    // Demand OB only if no TL hit — still requires rejection wick into the block
+    // Real SMC CHoCH Wait-Structure (age 2..9/12 bars) Retest path when no Trendline fired
+    if (!tookBuy && realChochB.ok && realChochB.age <= (isHoldBar ? 12 : 9) && !fallingMarket && !(tfStruct && tfStruct.brokenBuy) && !(tfStruct && tfStruct.trendFalling)) {
+      const _mtfChOkB = !(mtfChartMap && mtfChartMap.ready && mtfChartMap.avgHtfPos != null && Number(mtfChartMap.avgHtfPos) > 0.56);
+      const _chConfOkB = _mtfChOkB && confBuy && confBuy.score >= 34 && algoIsRejection(c, 'BUY', 'high', prevBar);
+      const _chScalpLbB = isHoldBar ? 48 : (_tfB === '1m' ? 40 : 24);
+      const _rngChB = algoRecentRange(data, i, _chScalpLbB);
+      const _posChB = (_rngChB && _rngChB.hi > _rngChB.lo) ? ((Number(c.c) - _rngChB.lo) / (_rngChB.hi - _rngChB.lo)) : 0.5;
+      const _mainDiscChB = !!(tfStruct && tfStruct.mainSwing && tfStruct.mainSwing.dir === 'BUY' && tfStruct.mainSwing.pos <= 0.54);
+      const _childDiscChB = !!(isMicroScalpTf && tfStruct && tfStruct.childSwing && tfStruct.childSwing.dir === 'BUY' && tfStruct.childSwing.pos <= 0.54);
+      let _pdChOkB = (_posChB <= 0.54 || _mainDiscChB || _childDiscChB);
+      try {
+        if (!isHoldBar && !_mainDiscChB && !_childDiscChB && typeof algoScalpPremiumDiscount === 'function') {
+          const _pdChB = algoScalpPremiumDiscount(data, i, 'BUY', _chScalpLbB, tf);
+          const _pdChB24 = (_pdChB && !_pdChB.ok && _tfB === '1m') ? algoScalpPremiumDiscount(data, i, 'BUY', 24, tf) : null;
+          if (_pdChB && !_pdChB.ok && !(_pdChB24 && _pdChB24.ok)) _pdChOkB = false;
+        }
+      } catch (eChPdB) {}
+      if (_chConfOkB && _pdChOkB) {
+        pushTrade('BUY',
+          'BUY @ REAL CHoCH (' + realChochB.age + 'b wait) RETEST (' + (realChochB.kind || 'CHoCH+') + ') · ' +
+          (realChochB.rejKind || 'rejection') + ' · vol ' + vm.ratio.toFixed(2) + '× · desk ' + deskLive.toFixed(1),
+          Number(realChochB.flipPx) || Number(c.l), 'CHOCH_RETEST_SUP_OB');
+        if (out.length) out[out.length - 1].reason += ' · conf ' + confBuy.score + '/100 · ' + confBuy.bits;
+        if (out.length) out[out.length - 1].conf = confBuy.score;
+        if (out.length) out[out.length - 1].fp = confBuy.fp || null;
+        tookBuy = true;
+      }
+    }
+    // Demand OB only if no TL/CHoCH-retest hit — requires >=65% deep retest + rejection candle into the block
     if (!tookBuy) {
       for (let oi = 0; oi < demand.length; oi++) {
         const ob = demand[oi];
         if (ob == null || ob.bottom == null || ob.top == null) continue;
-        if (ob.startIndex != null && (i <= ob.startIndex + 2 || (i - ob.startIndex) > 150)) continue;
+        if (ob.startIndex != null && (i <= ob.startIndex + 2 || (i - ob.startIndex) > 130)) continue;
+        if (!structAlignedBuy && !(_emaT && _emaT.up && _emaT.slope > 0) && !realChochB.hasChoch) continue;
+        if (tfStruct && tfStruct.mainSwing && tfStruct.mainSwing.dir === 'SELL' && !realChochB.ok) continue;
+        if (!confBuy || confBuy.score < (isHoldBar ? 34 : 32)) continue;
+        if (!algoIsRejection(c, 'BUY', 'high', prevBar)) continue;
         {
           let _obBrkB = false, _obCcB = 0, _obInB = false;
           for (let _k = ob.startIndex + 1; _k < i; _k++) {
@@ -22021,32 +22315,28 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
         }
         const zMid = (ob.top + ob.bottom) / 2;
         const mid = (c.h + c.l) / 2;
-        if (zMid > mid + atr * 0.25) continue; // zone not in lower half of bar
+        if (ob.bottom > mid + atr * 0.30) continue; // demand block not anchored in lower/support side of bar
         // Wick must enter the demand block
         if (c.l > ob.top + atr * 0.25) continue;
         if (c.h < ob.bottom - atr * 0.30) continue;
-        // Sweep-and-close: close back ABOVE block bottom (absorption)
-        if (c.c <= ob.bottom || c.c <= c.o) continue;
+        // Sweep-and-close: reclaim past 30% inside/above demand block with bullish rejection close
+        if (c.c <= ob.bottom + (ob.top - ob.bottom) * 0.30) continue;
+        if (c.c <= c.o && !algoIsRejection(c, 'BUY', 'high', prevBar)) continue;
         if (!algoWickSweepsZone(c, 'BUY', zMid, atr) && !(c.l <= ob.top && c.c > ob.bottom)) continue;
         {
           const rngObB = algoRecentRange(data, i, isScalpBar ? 36 : 50);
-          if (rngObB && rngObB.hi > rngObB.lo && ((c.c - rngObB.lo) / (rngObB.hi - rngObB.lo)) > 0.55) continue;
+          if (rngObB && rngObB.hi > rngObB.lo && ((c.c - rngObB.lo) / (rngObB.hi - rngObB.lo)) > 0.56) continue;
         }
-        if (isScalpBar && (Math.min(c.o, c.c) - c.l) <= (c.h - Math.max(c.o, c.c)) * 1.40) continue;
-        if (isMicroScalpTf) {
-          const _lwObB = Math.min(Number(c.o), Number(c.c)) - Number(c.l);
-          const _rgObB = Math.max(1e-9, Number(c.h) - Number(c.l));
-          if (!algoIsRejection(c, 'BUY', 'high') || (_lwObB / _rgObB) < 0.36) continue;
-        }
-        // ZONE RETEST DEPTH 68%–98%: deep mitigation into demand OB (avoids weak shallow touches)
+        if (isMicroScalpTf && !algoIsRejection(c, 'BUY', 'high', prevBar)) continue;
+        // STRICT ZONE RETEST DEPTH >=65% (below 65% retest: never take trade)
         try {
           if (typeof algoZoneRetestDepth === 'function') {
-            const zd = algoZoneRetestDepth(c, 'BUY', ob, isMicroScalpTf ? 0.45 : 0.35, 0.98);
+            const zd = algoZoneRetestDepth(c, 'BUY', ob, 0.65, 0.99);
             if (!zd.ok) continue;
           }
           if (isNormalMicroScalp && typeof algoNormalScalpStructureOk === 'function') {
-            const stOkB2 = algoNormalScalpStructureOk(tfStruct, 'BUY');
-            if (!stOkB2.ok) continue;
+            const stOkB2 = algoNormalScalpStructureOk(tfStruct, 'BUY', _emaT);
+            if (!stOkB2.ok && !(ob.hasFvg && ob.hasBos && !tfStruct.brokenBuy && !tfStruct.trendFalling)) continue;
           }
           if (!isHoldBar && typeof algoScalpPremiumDiscount === 'function') {
             const pdB2 = algoScalpPremiumDiscount(data, i, 'BUY', 24, tf);
@@ -22054,7 +22344,8 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
           }
         } catch (eZdB) {}
         const smcBuy = algoSMCStructureConfirm(data, i, 'BUY', atr, demand, supply, tf);
-        if (!smcBuy.ok) continue;
+        const _obSmcOkB = smcBuy.ok || !!((ob.hasFvg || ob.hasBos) && algoIsRejection(c, 'BUY', 'high', prevBar));
+        if (!_obSmcOkB) continue;
         pushTrade('BUY',
           'BUY @ SUPPORT (demand OB) · SMC ' + smcBuy.reason + ' · rejection sweep · vol ' + vm.ratio.toFixed(2) + '× · desk ' +
           deskLive.toFixed(1) + ' · 1D bull ' + buyBias.count + '/' + buyBias.n,
@@ -22082,9 +22373,9 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
   // NORMAL scalp: limited soft conf when market is clearly falling.
   const sellConfOk = confSell.ok;
   const sellRejOk = isMicroScalpTf
-    ? algoIsRejection(c, 'SELL', 'scalp')
-    : (isHoldBar ? algoIsRejection(c, 'SELL', 'scalp')
-      : (isScalpBar ? true : algoIsRejection(c, 'SELL', '')));
+    ? algoIsRejection(c, 'SELL', 'scalp', prevBar)
+    : (isHoldBar ? algoIsRejection(c, 'SELL', 'scalp', prevBar)
+      : (isScalpBar ? true : algoIsRejection(c, 'SELL', '', prevBar)));
   if (_btDiag) {
     if (liveSellAllowed) _btDiag.sDir++;
     if (liveSellAllowed && sellRejOk) _btDiag.sRej++;
@@ -22097,12 +22388,11 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
     for (let li = 0; li < lines.length; li++) {
       const l = lines[li];
       if (!l || l.type !== 'res') continue; // RED only
-      const _lrS = Math.max(1, Number(l.leftRight) || 3);
-      if (l.x2 != null && (Number(l.x2) + _lrS - 1) > i) continue;
+      if (l.x2 != null && Number(l.x2) > i) continue;
       if (l.breakBar != null && i >= Number(l.breakBar)) continue;
-      const strongRejSell = algoIsRejection(c, 'SELL', 'high') || algoIsRejection(c, 'SELL', 'scalp');
+      const strongRejSell = algoIsRejection(c, 'SELL', 'high', prevBar) || algoIsRejection(c, 'SELL', 'scalp', prevBar);
       // Any rejection (weaker wick OK) — valid only in 3-point area via algoTlTouchGateOk
-      const anyRejSell = strongRejSell || algoIsRejection(c, 'SELL', '') || algoIsRejection(c, 'SELL', 'scalp');
+      const anyRejSell = strongRejSell || algoIsRejection(c, 'SELL', '', prevBar) || algoIsRejection(c, 'SELL', 'scalp', prevBar);
       // ONLY a real SELL-structure break resets TL touch validity.
       // Intact LH/LL structure must NOT lose its touches (dir alone is not a break).
       const structBrkSell = (tfStruct && tfStruct.brokenSell &&
@@ -22121,10 +22411,14 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
       if (_btDiag) _btDiag.sTg++;
       if (!algoIsDownwardResistance(l)) continue; // slope MUST be down
       if (_btDiag) _btDiag.sSlp++;
-      if (!algoNearLine(c, l, i, isScalpBar ? atr * 1.25 : atr)) continue;
-      if (_btDiag) _btDiag.sNear++;
       const slope = algoLineSlope(l);
       const px = l.y1 + slope * (i - l.x1);
+      const pxPrev = l.y1 + slope * ((i - 1) - l.x1);
+      const _prevTouchS = !!(prevBar && Number(prevBar.h) >= pxPrev - Math.max(atr * 0.35, 0.55) &&
+        Number(c.c) < px && Number(c.c) < Number(c.o) && algoIsRejection(c, 'SELL', 'high', prevBar) &&
+        Number(c.h) >= px - atr * 0.90);
+      if (!algoNearLine(c, l, i, isScalpBar ? atr * 1.25 : atr * 1.10) && !_prevTouchS) continue;
+      if (_btDiag) _btDiag.sNear++;
       // Fail-to-break resistance: close BELOW TL (held) on ALL TFs & modes — no break-through entries.
       if (typeof algoTlFailToBreak === 'function') {
         if (!algoTlFailToBreak(c, 'SELL', px)) continue;
@@ -22132,27 +22426,26 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
       if (_btDiag) _btDiag.sFtb++;
       if (Number(c.c) > Number(c.o)) {
         const _uw = c.h - Math.max(c.o, c.c), _bd = Math.max(0.01, Math.abs(c.c - c.o));
-        if (_uw < _bd * 1.2) continue;
+        if (_uw < _bd * 0.90 || !algoIsRejection(c, 'SELL', 'scalp', prevBar)) continue;
       }
       const mid = (c.h + c.l) / 2;
       const upperHalf = px >= mid - atr * 0.45;
       const retestFromBelow = Number(c.h) >= px - Math.max(atr * 0.24, 0.45) && Number(c.c) < px;
-      if (!upperHalf && !retestFromBelow) continue;
+      if (!upperHalf && !retestFromBelow && !_prevTouchS) continue;
       if (_btDiag) _btDiag.sHalf++;
-      // Tighten chase distance so orders place AT the resistance TL area, not chased below
-      const _wickEngulfS = (!isHoldBar && Number(c.h) >= px - Math.max(atr * 0.28, 0.45) && Number(c.c) < Number(c.o));
-      const maxChaseSell = isHoldBar ? 1.25 : (_wickEngulfS ? 2.05 : 1.65);
+      const _wickEngulfS = _prevTouchS || (Number(c.h) >= px - Math.max(atr * 0.32, 0.50) && Number(c.c) < Number(c.o));
+      const maxChaseSell = isHoldBar ? (_prevTouchS ? 1.65 : 1.50) : (_prevTouchS ? 1.65 : (_wickEngulfS ? 1.55 : 1.35));
       if (Math.abs(Number(c.c) - px) > atr * maxChaseSell) continue;
       if (_btDiag) _btDiag.sCh++;
-      const sellTouchOk = isMicroScalpTf
+      const sellTouchOk = _prevTouchS || (isMicroScalpTf
         ? (algoWickSweepsZone(c, 'SELL', px, atr) ||
-           (Number(c.h) >= px - Math.max(atr * 0.28, 0.45) && Number(c.c) < px && algoIsRejection(c, 'SELL', 'scalp')))
+           (Number(c.h) >= px - Math.max(atr * 0.38, 0.55) && Number(c.c) < px && algoIsRejection(c, 'SELL', 'scalp', prevBar)))
         : (isHoldBar
-          // 15m/1H/4H/1D: must wick the red↓ TL and close below (fail-to-break), not a soft near-line
-          ? ((algoWickSweepsZone(c, 'SELL', px, atr) || (Number(c.h) >= px - Math.max(atr * 0.26, 0.50))) && Number(c.c) < px)
+          // 15m/1H/4H/1D: must wick the red↓ TL and close below (fail-to-break)
+          ? ((algoWickSweepsZone(c, 'SELL', px, atr) || (Number(c.h) >= px - Math.max(atr * 0.40, 0.65))) && Number(c.c) < px)
           : (isScalpBar
             ? (algoNearLine(c, l, i, atr * 1.4) || algoWickSweepsZone(c, 'SELL', px, atr) || retestFromBelow)
-            : (algoWickSweepsZone(c, 'SELL', px, atr) || retestFromBelow)));
+            : (algoWickSweepsZone(c, 'SELL', px, atr) || retestFromBelow))));
       if (!sellTouchOk) continue;
       if (_btDiag) _btDiag.sTouch++;
       let smcSell = { ok: true, reason: isScalpBar ? 'red↓ TL touch · premium' : 'red↓ TL rejection' };
@@ -22160,16 +22453,20 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
         smcSell = algoSMCStructureConfirm(data, i, 'SELL', atr, demand, supply, tf);
         const _uwS = Number(c.h) - Math.max(Number(c.o), Number(c.c));
         const _bdS = Math.max(0.01, Math.abs(Number(c.c) - Number(c.o)));
-        const _pinS = (Number(c.c) <= Number(c.o) || _uwS >= _bdS * 1.35);
+        const _pinS = (Number(c.c) <= Number(c.o) || _uwS >= _bdS * 0.95 || algoIsRejection(c, 'SELL', 'high', prevBar));
+        const _tlTouchesS = (l.touches && l.touches.length) || Number(l.touchCount) || 0;
+        const _tlMainOr1dS = !!(dailyPlan === 'SELL' || htfMainDir === 'SELL' || (tfStruct && tfStruct.mainDir === 'SELL'));
         if (isNormalMicroScalp && !smcSell.ok && (structAlignedSell || (tfStruct && tfStruct.lh && tfStruct.ll) || (_tlLhSellPullback && sellTouchOk)) && strongRejSell && _pinS) {
           smcSell = { ok: true, reason: 'NORMAL scalp SELL TL touch + strong rej' };
         } else if (isUltraMicroTf && !smcSell.ok && (structAlignedSell || (tfStruct && tfStruct.lh && tfStruct.ll)) && strongRejSell && _pinS) {
           smcSell = { ok: true, reason: 'ultra-scalp SELL red↓ TL + strong rej' };
-        } else if ((_tfB === '15m' || _tfB === '1h') && !smcSell.ok && !sidewaysMarket && tfStruct && !tfStruct.brokenSell &&
-            (structAlignedSell || (tfStruct.lh && tfStruct.ll)) && strongRejSell && Number(c.c) < px && _pinS) {
+        } else if ((_tfB === '15m' || _tfB === '1h') && !smcSell.ok && tfStruct && !tfStruct.brokenSell && !tfStruct.microChop && !tfStruct.compressed &&
+            ((!sidewaysMarket && (structAlignedSell || (tfStruct.lh && tfStruct.ll))) || (_tlTouchesS >= 3 && _tlMainOr1dS)) && strongRejSell && Number(c.c) < px && _pinS) {
           smcSell = { ok: true, reason: _tfB + ' red↓ TL touch rejection + structure' };
+        } else if (!smcSell.ok && realChochS.hasChoch && algoIsRejection(c, 'SELL', 'scalp', prevBar) && Number(c.c) < px) {
+          smcSell = { ok: true, reason: 'Real CHoCH (' + realChochS.age + 'b wait) + red↓ TL' };
         } else if (isMicroScalpTf) {
-          if (!smcSell.ok && (structAlignedSell || structBrokenBuy) && algoIsRejection(c, 'SELL', 'scalp')) {
+          if (!smcSell.ok && (structAlignedSell || structBrokenBuy) && algoIsRejection(c, 'SELL', 'scalp', prevBar)) {
             const rsn = String(smcSell.reason || '');
             if (rsn.indexOf('CHoCH') >= 0 || rsn.indexOf('sweep') >= 0 || rsn.indexOf('premium') >= 0 || rsn.indexOf('structure') >= 0) {
               smcSell = { ok: true, reason: 'scalp SELL structure + red↓ TL + rejection (soft SMC)' };
@@ -22188,11 +22485,12 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
         if (!smcSell.ok) continue;
       } catch (eSmc) {}
       if (_btDiag) _btDiag.sSmc++;
-      // HARD premium (all TFs, BOTH modes): SELL only upper half of recent range — never discount sells.
+      // HARD premium (all TFs, BOTH modes): upper half of recent range OR falling TL channel premium
+      const _tlChanOkS = algoTlChannelPullbackOk('SELL', px, c, data, i, atr, _prevTouchS ? prevBar : null);
       const _scalpPdLbS = (_tfB === '1m') ? 40 : 24;
       const childPremOkS = !!(isMicroScalpTf && tfStruct && tfStruct.childSwing && tfStruct.childSwing.dir === 'SELL' && tfStruct.childSwing.pos >= 0.46);
       const mainPremOkS = !!(tfStruct && tfStruct.mainSwing && tfStruct.mainSwing.dir === 'SELL' && tfStruct.mainSwing.pos >= 0.46);
-      {
+      if (!_tlChanOkS) {
         const rngS = algoRecentRange(data, i, _scalpPdLbS);
         const rng24S = (_tfB === '1m') ? algoRecentRange(data, i, 24) : null;
         const rng48S = (_tfB === '15m' || _tfB === '1h') ? algoRecentRange(data, i, 48) : null;
@@ -22202,9 +22500,11 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
           const posHi24S = (rng24S && rng24S.hi > rng24S.lo) ? ((Number(c.h) - rng24S.lo) / (rng24S.hi - rng24S.lo)) : 0;
           const posHiS = Math.max((Number(c.h) - rngS.lo) / (rngS.hi - rngS.lo), posHi24S);
           const posEffS = (rng48S && rng48S.hi > rng48S.lo) ? Math.max(posPx, posPx48) : posPx;
-          if (isHoldBar ? (posEffS < 0.48 && !mainPremOkS)
-            : (isMicroScalpTf ? (posPx < 0.46 && posHiS < 0.50 && !mainPremOkS && !childPremOkS)
-            : (isScalpBar ? (posPx < 0.46 && posHiS < 0.52 && !mainPremOkS) : (posPx < 0.46)))) continue;
+          const _tlFallOkS = !!((structAlignedSell || _tlLhSellPullback || mainPremOkS) && (Number(c.h) - rngS.lo) >= Math.max(atr * 0.55, 0.70));
+          const _limS = _tlFallOkS ? 0.38 : 0.46;
+          if (isHoldBar ? (posEffS < (_tlFallOkS ? 0.42 : 0.48) && !mainPremOkS)
+            : (isMicroScalpTf ? (posPx < _limS && posHiS < (_limS + 0.04) && !mainPremOkS && !childPremOkS)
+            : (isScalpBar ? (posPx < _limS && posHiS < (_limS + 0.06) && !mainPremOkS) : (posPx < 0.46)))) continue;
         }
       }
       if (_btDiag) _btDiag.sRng++;
@@ -22216,7 +22516,9 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
             : { ok: !!(structAlignedSell || structDir === 'SELL') };
           if (!stOkS.ok) continue;
         }
-        if (!isHoldBar && !childPremOkS && !mainPremOkS && typeof algoScalpPremiumDiscount === 'function') {
+        const _rngSTmp = algoRecentRange(data, i, _scalpPdLbS);
+        const _tlFallBypassS = _tlChanOkS || !!(isMicroScalpTf && (structAlignedSell || _tlLhSellPullback) && _rngSTmp && (Number(c.h) - _rngSTmp.lo) >= Math.max(atr * 0.55, 0.70) && ((px - _rngSTmp.lo) / Math.max(1e-9, _rngSTmp.hi - _rngSTmp.lo)) >= 0.38);
+        if (!isHoldBar && !childPremOkS && !mainPremOkS && !_tlFallBypassS && typeof algoScalpPremiumDiscount === 'function') {
           const pd = algoScalpPremiumDiscount(data, i, 'SELL', _scalpPdLbS, tf);
           const pdS24 = (pd && !pd.ok && _tfB === '1m') ? algoScalpPremiumDiscount(data, i, 'SELL', 24, tf) : null;
           if (pd && !pd.ok && !(pdS24 && pdS24.ok)) continue;
@@ -22228,18 +22530,50 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
       pushTrade('SELL',
         'SELL @ RED ↓ TL · premium · ' + smcSell.reason + ' · touches≥' + minTLTouchesSell +
         ' · slope↓ · fall=' + (fallingMarket ? 'Y' : 'N') + ' · vol ' + vm.ratio.toFixed(2) + '× · desk ' + deskLive.toFixed(1),
-        px, 'RESIST_TL_SELL_DIR');
+        px, 'RESIST_TL_SELL_DIR', { tlChannelPb: _tlChanOkS });
       if (out.length) out[out.length - 1].reason += ' · conf ' + confSell.score + '/100 · ' + confSell.bits;
       if (out.length) out[out.length - 1].conf = confSell.score;
       if (out.length) out[out.length - 1].fp = confSell.fp || null;
       tookSell = true;
       break;
     }
+    // Real SMC CHoCH Wait-Structure (age 2..9/12 bars) Retest path when no Trendline fired
+    if (!tookSell && realChochS.ok && realChochS.age <= (isHoldBar ? 12 : 9) && !(tfStruct && tfStruct.brokenSell) && !(tfStruct && tfStruct.trendRising)) {
+      const _mtfChOkS = !(mtfChartMap && mtfChartMap.ready && mtfChartMap.avgHtfPos != null && Number(mtfChartMap.avgHtfPos) < 0.44);
+      const _chConfOkS = _mtfChOkS && confSell && confSell.score >= 34 && algoIsRejection(c, 'SELL', 'high', prevBar);
+      const _chScalpLbS = isHoldBar ? 48 : (_tfB === '1m' ? 40 : 24);
+      const _rngChS = algoRecentRange(data, i, _chScalpLbS);
+      const _posChS = (_rngChS && _rngChS.hi > _rngChS.lo) ? ((Number(c.c) - _rngChS.lo) / (_rngChS.hi - _rngChS.lo)) : 0.5;
+      const _mainPremChS = !!(tfStruct && tfStruct.mainSwing && tfStruct.mainSwing.dir === 'SELL' && tfStruct.mainSwing.pos >= 0.46);
+      const _childPremChS = !!(isMicroScalpTf && tfStruct && tfStruct.childSwing && tfStruct.childSwing.dir === 'SELL' && tfStruct.childSwing.pos >= 0.46);
+      let _pdChOkS = (_posChS >= 0.46 || _mainPremChS || _childPremChS);
+      try {
+        if (!isHoldBar && !_mainPremChS && !_childPremChS && typeof algoScalpPremiumDiscount === 'function') {
+          const _pdChS = algoScalpPremiumDiscount(data, i, 'SELL', _chScalpLbS, tf);
+          const _pdChS24 = (_pdChS && !_pdChS.ok && _tfB === '1m') ? algoScalpPremiumDiscount(data, i, 'SELL', 24, tf) : null;
+          if (_pdChS && !_pdChS.ok && !(_pdChS24 && _pdChS24.ok)) _pdChOkS = false;
+        }
+      } catch (eChPdS) {}
+      if (_chConfOkS && _pdChOkS) {
+        pushTrade('SELL',
+          'SELL @ REAL CHoCH (' + realChochS.age + 'b wait) RETEST (' + (realChochS.kind || 'CHoCH-') + ') · ' +
+          (realChochS.rejKind || 'rejection') + ' · vol ' + vm.ratio.toFixed(2) + '× · desk ' + deskLive.toFixed(1),
+          Number(realChochS.flipPx) || Number(c.h), 'CHOCH_RETEST_RES_OB');
+        if (out.length) out[out.length - 1].reason += ' · conf ' + confSell.score + '/100 · ' + confSell.bits;
+        if (out.length) out[out.length - 1].conf = confSell.score;
+        if (out.length) out[out.length - 1].fp = confSell.fp || null;
+        tookSell = true;
+      }
+    }
     if (!tookSell) {
       for (let oi = 0; oi < supply.length; oi++) {
         const ob = supply[oi];
         if (ob == null || ob.bottom == null || ob.top == null) continue;
-        if (ob.startIndex != null && (i <= ob.startIndex + 2 || (i - ob.startIndex) > 150)) continue;
+        if (ob.startIndex != null && (i <= ob.startIndex + 2 || (i - ob.startIndex) > 130)) continue;
+        if (!structAlignedSell && !(_emaT && _emaT.down && _emaT.slope < 0) && !realChochS.hasChoch) continue;
+        if (tfStruct && tfStruct.mainSwing && tfStruct.mainSwing.dir === 'BUY' && !realChochS.ok) continue;
+        if (!confSell || confSell.score < (isHoldBar ? 34 : 32)) continue;
+        if (!algoIsRejection(c, 'SELL', 'high', prevBar)) continue;
         {
           let _obBrkS = false, _obCcS = 0, _obInS = false;
           for (let _k = ob.startIndex + 1; _k < i; _k++) {
@@ -22253,27 +22587,23 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
         }
         const zMid = (ob.top + ob.bottom) / 2;
         const mid = (c.h + c.l) / 2;
-        if (zMid < mid - atr * 0.25) continue;
+        if (ob.top < mid - atr * 0.30) continue; // supply block not anchored in upper/resistance side of bar
         // Wick must enter the supply block
-        if (c.h < ob.bottom - atr * 0.25 || c.c >= c.o) continue;
+        if (c.h < ob.bottom - atr * 0.25) continue;
         if (c.l > ob.top + atr * 0.30) continue;
-        // Sweep-and-close: close back BELOW block top
-        if (c.c >= ob.top || c.c >= c.o) continue;
+        // Sweep-and-close: reclaim below 70% of supply block (30%+ inside) with bearish rejection close
+        if (c.c >= ob.top - (ob.top - ob.bottom) * 0.30) continue;
+        if (c.c >= c.o && !algoIsRejection(c, 'SELL', 'high', prevBar)) continue;
         if (!algoWickSweepsZone(c, 'SELL', zMid, atr) && !(c.h >= ob.bottom && c.c < ob.top)) continue;
         {
           const rngObS = algoRecentRange(data, i, isScalpBar ? 36 : 50);
-          if (rngObS && rngObS.hi > rngObS.lo && ((c.c - rngObS.lo) / (rngObS.hi - rngObS.lo)) < 0.45) continue;
+          if (rngObS && rngObS.hi > rngObS.lo && ((c.c - rngObS.lo) / (rngObS.hi - rngObS.lo)) < 0.44) continue;
         }
-        if (isScalpBar && (c.h - Math.max(c.o, c.c)) <= (Math.min(c.o, c.c) - c.l) * 1.40) continue;
-        if (isMicroScalpTf) {
-          const _uwObS = Number(c.h) - Math.max(Number(c.o), Number(c.c));
-          const _rgObS = Math.max(1e-9, Number(c.h) - Number(c.l));
-          if (!algoIsRejection(c, 'SELL', 'high') || (_uwObS / _rgObS) < 0.36) continue;
-        }
-        // ZONE RETEST DEPTH 68%–98%: deep mitigation into supply OB (avoids weak shallow touches)
+        if (isMicroScalpTf && !algoIsRejection(c, 'SELL', 'high', prevBar)) continue;
+        // STRICT ZONE RETEST DEPTH >=65% (below 65% retest: never take trade)
         try {
           if (typeof algoZoneRetestDepth === 'function') {
-            const zd = algoZoneRetestDepth(c, 'SELL', ob, isMicroScalpTf ? 0.45 : 0.35, 0.98);
+            const zd = algoZoneRetestDepth(c, 'SELL', ob, 0.65, 0.99);
             if (!zd.ok) continue;
           }
         } catch (eZdS) {}
@@ -22292,17 +22622,18 @@ function algoScanBar(data, i, tf, lines, demand, supply, mode) {
         try {
           if (isNormalMicroScalp) {
             const stOkS2 = (typeof algoNormalScalpStructureOk === 'function')
-              ? algoNormalScalpStructureOk(tfStruct, 'SELL')
+              ? algoNormalScalpStructureOk(tfStruct, 'SELL', _emaT)
               : { ok: !!(structAlignedSell || structDir === 'SELL') };
-            if (!stOkS2.ok) continue;
+            if (!stOkS2.ok && !(ob.hasFvg && ob.hasBos && !tfStruct.brokenSell && !tfStruct.trendRising)) continue;
           }
-          if (typeof algoScalpPremiumDiscount === 'function') {
+          if (!isHoldBar && typeof algoScalpPremiumDiscount === 'function') {
             const pd = algoScalpPremiumDiscount(data, i, 'SELL', 24, tf);
             if (pd && !pd.ok) continue;
           }
         } catch (ePd2) {}
         const smcSell = algoSMCStructureConfirm(data, i, 'SELL', atr, demand, supply, tf);
-        if (!smcSell.ok) continue;
+        const _obSmcOkS = smcSell.ok || !!((ob.hasFvg || ob.hasBos) && algoIsRejection(c, 'SELL', 'high', prevBar));
+        if (!_obSmcOkS) continue;
         pushTrade('SELL',
           'SELL @ RESISTANCE (supply OB) · premium · ' + (counterSell.ok ? counterSell.reason + ' · ' : '') + 'SMC ' + smcSell.reason + ' · rejection sweep · vol ' + vm.ratio.toFixed(2) + '× · desk ' +
           deskLive.toFixed(1) + ' · 1D bear ' + sellBias.count + '/' + sellBias.n,
@@ -24096,7 +24427,7 @@ async function algoScanTf(tf, mode, allowFetch) {
     const _isScalpBt = String(mode || '').toUpperCase() === 'BACKTEST' &&
       (_tfScanBt === '1m' || _tfScanBt === '3m' || _tfScanBt === '5m');
     let scanLines = struct.lines || [];
-    if (_isScalpBt && Array.isArray(struct.histRays) && struct.histRays.length) {
+    if (String(mode || '').toUpperCase() === 'BACKTEST' && Array.isArray(struct.histRays) && struct.histRays.length) {
       const merged = scanLines.slice();
       for (let hi = 0; hi < struct.histRays.length; hi++) {
         const hr = struct.histRays[hi];
@@ -27152,9 +27483,22 @@ async function algoLiveScanOneTf(tf, candlesPrefer) {
       rays: (struct.lines || []).slice()
     });
   } catch (eSaveStruct) {}
-  // 1:1 live-backtest parity: live scanner evaluates the exact real TLs & OBs of this TF (no synthetic lines).
+  // 1:1 live-backtest parity: include unbroken HIGH/3-touch histRays alongside top display lines so LIVE never drops valid trendlines
+  const liveLinePool = (struct.lines || []).slice();
+  if (Array.isArray(struct.histRays) && struct.histRays.length) {
+    const _lastClosedIdx = Math.max(0, candles.length - 2);
+    for (let hi = 0; hi < struct.histRays.length; hi++) {
+      const hr = struct.histRays[hi];
+      if (!hr || !(Number(hr.touchCount || 0) >= 3 || hr.qualityTag === 'HIGH')) continue;
+      if (hr.breakBar != null && Number(hr.breakBar) <= _lastClosedIdx) continue;
+      const dup = liveLinePool.some(function (q) {
+        return q && q.type === hr.type && q.x1 === hr.x1 && q.x2 === hr.x2;
+      });
+      if (!dup) liveLinePool.push(hr);
+    }
+  }
   const scanStructure = {
-    lines: (struct.lines || []).slice(),
+    lines: liveLinePool,
     demand: (struct.demand || []).slice(),
     supply: (struct.supply || []).slice()
   };
